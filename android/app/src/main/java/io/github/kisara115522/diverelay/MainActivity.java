@@ -32,7 +32,8 @@ public final class MainActivity extends Activity {
     String verifiedOrigin;
     long lockedAt;
     int width=16,height=10;
-    boolean chrome=true,pressed,live,floating;
+    boolean chrome=true,live,floating;
+    int heldPress;
     int screenId,retries;
     boolean foreground,wantsConnection;
     final RemoteLogin.ReturnCheck loginReturn=new RemoteLogin.ReturnCheck();
@@ -52,7 +53,7 @@ public final class MainActivity extends Activity {
     double x=.5,y=.5,z=1;
     long lastView;
     String audio="off";
-    final Runnable hide=()->{if(live&&link!=null&&!pressed&&wide())bars(false);};
+    final Runnable hide=()->{if(live&&link!=null&&heldPress==0&&wide())bars(false);};
     final Runnable finalView=()->{if(link!=null) link.view(x,y,z);};
 
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -119,7 +120,7 @@ public final class MainActivity extends Activity {
     }
     void showHome(String error) {
         ++screenId;
-        live=false;pressed=false;controlling=false;audio="off";width=16;height=10;
+        live=false;heldPress=0;controlling=false;audio="off";width=16;height=10;
         ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -468,7 +469,10 @@ public final class MainActivity extends Activity {
                     if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
                         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},60);return true;
                     }
-                    pressed=true;ui.removeCallbacks(hide);link.down();styleTalk();
+                    if(heldPress!=0)return true;
+                    heldPress=link.down();
+                    if(heldPress==0){toast("连接还没就绪，请稍后再按住说话");return true;}
+                    ui.removeCallbacks(hide);styleTalk();
                     if(floating)bars(false);
                     break;
                 case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_POINTER_DOWN:release();break;
@@ -540,7 +544,11 @@ public final class MainActivity extends Activity {
             if(Link.now()-lastView>60){x=cx;y=cy;z=zoom;}
         });}
         public void skyMessage(String message){post(()->toast(message));}
-        public void audioError(){post(()->{release();toast("音频未送达，请检查权限或连接");});}
+        public void audioError(int id){post(()->{
+            if(heldPress!=id)return;
+            release();
+            toast("送音已中断，请检查麦克风权限和连接后重新按住");
+        });}
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
                 audio=mode;
@@ -555,15 +563,16 @@ public final class MainActivity extends Activity {
                 details.setText(String.format(Locale.ROOT,"%d fps   ·   %.1f×",fps,z));
                 talk.setEnabled(enabled);talk.setAlpha(enabled?1:.5f);
                 talk.setVisibility(floating && !enabled ? View.GONE:View.VISIBLE);
-                talk.setText(!enabled?"仅观看":pressed?"松开停止":mode.equals("meter")?"按住测音":"按住说话");
+                talk.setText(!enabled?"仅观看":heldPress!=0?"松开停止":mode.equals("meter")?"按住测音":"按住说话");
             });
         }
     }
     void release() {
         if (link!=null) link.release();
-        if(pressed){pressed=false;styleTalk();if(!floating)bars(true);}
+        if(heldPress!=0){heldPress=0;styleTalk();if(!floating)bars(true);}
     }
     void styleTalk(){
+        boolean pressed=heldPress!=0;
         GradientDrawable pill=bg(pressed?0xffffa186:floating?0x750b1419:MINT,floating?24:14);
         if(floating && !pressed)pill.setStroke(dp(1),0x66ffffff);
         talk.setBackground(pill);
@@ -608,7 +617,7 @@ public final class MainActivity extends Activity {
             bar.animate().alpha(visible?1:0).setDuration(145)
                 .withEndAction(()->{if(!visible)bar.setVisibility(View.GONE);}).start();
         }
-        if(visible && !pressed && wide())ui.postDelayed(hide,2700);
+        if(visible && heldPress==0 && wide())ui.postDelayed(hide,2700);
     }
     void disconnect(String reason){cancelRetry();endLogin();if(link!=null)link.fail(reason);}
     void layoutVideo(){
@@ -654,7 +663,7 @@ public final class MainActivity extends Activity {
         var g=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
             public boolean onSingleTapConfirmed(MotionEvent e){
-                if(!live || pressed)return true;
+                if(!live || heldPress!=0)return true;
                 double px=(e.getX()-surface.getLeft())/surface.getWidth();
                 double py=(e.getY()-surface.getTop())/surface.getHeight();
                 if(controlling && px>=0 && px<=1 && py>=0 && py<=1){

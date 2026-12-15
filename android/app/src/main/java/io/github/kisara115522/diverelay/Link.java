@@ -23,7 +23,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         void finish(String msg);
         void locked(Boolean sharing,Boolean tailnet,String verified);
         void rect(double x,double y,double zoom);
-        void audioError();
+        void audioError(int press);
         void skyMessage(String message);
     }
 
@@ -35,20 +35,21 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private final AtomicInteger frames=new AtomicInteger();
     private final Decoder decoder;
     private volatile WebSocket socket;
-    private volatile int beacon,press;
+    private volatile int beacon;
+    private final TalkPress talk=new TalkPress();
     private volatile boolean closed;
     private volatile String mode="off";
     private volatile long last=now();
     private long fpsTime=now(),lastKey=0;
     private volatile long first=now();
-    private int fps, serial;
+    private int fps;
     private final Pairing pairing;
     private boolean challenged,ready;
     private volatile boolean control,clicks;
     boolean hasFrame(){return first==0 && !closed;}
     boolean canClick(){return clicks && hasFrame();}
     void click(double x,double y){
-        if(!canClick() || press!=0 || now()-last>300 || !(x>=0 && x<=1 && y>=0 && y<=1))return;
+        if(!canClick() || talk.id()!=0 || now()-last>300 || !(x>=0 && x<=1 && y>=0 && y<=1))return;
         socket.send("{\"type\":\"click\",\"x\":"+x+",\"y\":"+y+",\"beacon\":"+beacon+"}");
     }
     private volatile long busyUntil=0;
@@ -70,8 +71,12 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         decoder=new Decoder(surface,this);
         socket=client.newWebSocket(req,this);
         timer.scheduleWithFixedDelay(()->{
-            long gap=now()-last;
-            if (gap>450) release();
+            long gap;
+            synchronized(this) {
+                long time=now();
+                gap=time-last;
+                if(talk.expired(time,last)) interruptTalk(talk.id());
+            }
             if (gap>(beacon==0?12000:2200)) fail("连接超时，请确认 Mac 在线");
         },100,100,TimeUnit.MILLISECONDS);
     }
@@ -108,12 +113,17 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                            j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null);
                     break;
                 case "tick":
-                    last=now();
-                    beacon=j.getInt("beacon");
-                    mode=j.getString("mode");
-                    control=j.optBoolean("skydive",false);
-                    clicks=j.optBoolean("clicks",false);
-                    ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+press+"}");
+                    synchronized(this) {
+                        long time=now();
+                        mode=j.getString("mode");
+                        if(talk.expired(time,last) || talk.lost(!mode.equals("off"),j.optInt("press")))
+                            interruptTalk(talk.id());
+                        last=time;
+                        beacon=j.getInt("beacon");
+                        control=j.optBoolean("skydive",false);
+                        clicks=j.optBoolean("clicks",false);
+                        ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+talk.id()+"}");
+                    }
                     if (last-fpsTime>=1000) {
                         fps=(int)Math.round(frames.getAndSet(0)*1000.0/(last-fpsTime));
                         fpsTime=last;
@@ -126,7 +136,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     ui.skyMessage(j.optString("message","请查看 Mac 画面"));
                     break;
                 case "gate":
-                    if (press!=0 && j.optInt("denied")==press) {release();ui.audioError();}
+                    synchronized(this) {
+                        if(talk.expired(now(),last) || talk.denied(j.optInt("press"),j.optInt("denied")))
+                            interruptTalk(talk.id());
+                    }
                     break;
                 case "view":
                     var r=j.getJSONArray("rect");
@@ -164,12 +177,15 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     void view(double x,double y,double zoom) {
         if (!closed) socket.send("{\"type\":\"view\",\"x\":"+x+",\"y\":"+y+",\"zoom\":"+zoom+"}");
     }
-    synchronized void down() {
-        if (closed || mode.equals("off") || press!=0 || now()-last>350) return;
-        int p=++serial;
-        press=p;
-        socket.send("{\"type\":\"down\",\"press\":"+p+",\"beacon\":"+beacon+"}");
+    synchronized int down() {
+        int p=talk.begin(now(),last,hasFrame() && !mode.equals("off"));
+        if(p==0)return 0;
+        if(!socket.send("{\"type\":\"down\",\"press\":"+p+",\"beacon\":"+beacon+"}")) {
+            talk.end();
+            return 0;
+        }
         new Thread(()->record(p),"PhoneMic").start();
+        return p;
     }
     @SuppressLint("MissingPermission")
     private void record(int p) {
@@ -180,29 +196,34 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             int min=AudioRecord.getMinBufferSize(48000,channel,format);
             if (min<=0) throw new IllegalStateException();
             mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,48000,channel,format,Math.max(min,3840));
-            if (press!=p || closed) return;
+            if (talk.id()!=p || closed) return;
             mic.startRecording();
             if (mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException();
             byte[] bytes=new byte[972];
             ByteBuffer header=ByteBuffer.wrap(bytes);
             int seq=0;
-            while(!closed && press==p) {
+            while(!closed && talk.id()==p) {
                 int n=mic.read(bytes,12,960,AudioRecord.READ_BLOCKING);
                 if (n<=0) throw new IllegalStateException();
                 if (n!=960 || socket.queueSize()>4096 || now()-last>350) continue;
                 header.position(0);header.putInt(p).putInt(seq++).putInt(beacon);
                 synchronized(this) {
-                    if (press==p && !closed) socket.send(ByteString.of(bytes));
+                    if (talk.id()==p && !closed) socket.send(ByteString.of(bytes));
                 }
             }
         } catch (RuntimeException ex) {
-            if (p==press) {release();ui.audioError();}
+            interruptTalk(p);
         } finally {
             if (mic!=null) mic.release();
         }
     }
+    private synchronized void interruptTalk(int id) {
+        if(id==0 || id!=talk.id())return;
+        release();
+        ui.audioError(id);
+    }
     synchronized void release() {
-        int old=press;press=0;
+        int old=talk.end();
         if (old!=0) socket.send("{\"type\":\"up\",\"press\":"+old+"}");
     }
     private synchronized void locked(Boolean sharing,Boolean tailnet) {
