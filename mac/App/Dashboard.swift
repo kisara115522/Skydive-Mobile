@@ -281,7 +281,7 @@ struct Dashboard:View {
                 }
             }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
             Text("出门前验证一次").font(.headline)
-            Text("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 点「检查并切回高清」。也可以先用其他查看器登录，再回来重连。")
+            Text("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。")
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
             Text("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。")
                 .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)

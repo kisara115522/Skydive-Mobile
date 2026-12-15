@@ -38,6 +38,8 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
     private var closeHandler: ((String) -> Void)?
     private var resumeHandler: (() -> Void)?
     private let title = UILabel()
+    private let switchHD = UIButton(type:.system)
+    private weak var warning:UIAlertController?
 
     init(grant: DesktopGrant, transport: DesktopTransport) {
         self.grant = grant
@@ -50,11 +52,15 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         title.lineBreakMode = .byTruncatingMiddle
 
         let close = UIButton(type: .system)
-        close.setTitle("关闭", for: .normal)
+        switchHD.setTitle("切回高清",for:.normal)
+        switchHD.isHidden=true
+        switchHD.addAction(UIAction { [weak self] _ in self?.send("check") },for:.touchUpInside)
+        switchHD.widthAnchor.constraint(equalToConstant:78).isActive=true
+        close.setTitle("断开", for: .normal)
         close.tintColor = UIColor(red: 1, green: 0.58, blue: 0.49, alpha: 1)
-        close.addAction(UIAction { [weak self] _ in self?.stop("已关闭内置登录。") }, for: .touchUpInside)
+        close.addAction(UIAction { [weak self] _ in self?.requestDisconnect() }, for: .touchUpInside)
         close.widthAnchor.constraint(equalToConstant: 56).isActive = true
-        let header = UIStackView(arrangedSubviews: [title, close])
+        let header = UIStackView(arrangedSubviews: [title, switchHD, close])
         header.spacing = 8
 
         let config = WKWebViewConfiguration()
@@ -82,7 +88,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         banner.textColor = .white
         banner.numberOfLines = 0
         banner.font = .systemFont(ofSize: 13)
-        banner.text = "只在本机连接已配对的 Mac。切换到后台将断开。"
+        banner.text = "解锁后自动切回高清。断开或切到后台可能使 Mac 重新锁屏。"
         for child in [header, banner, page] as [UIView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             addSubview(child)
@@ -165,9 +171,12 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         case "authenticated" where state == .negotiating:
             deadline(300,"登录会话已过期，请重新检查 Mac。")
             state = .desktop
-            banner.text = nil
+            banner.text = "完成 Mac 登录后，画面将自动切回高清。"
+            switchHD.isHidden=false
         case "resume" where state == .desktop:
             state = .checking
+            dismissWarning()
+            switchHD.isEnabled=false
             banner.text = "正在检查 Mac 锁屏状态…"
             resumeHandler?()
         case "unsupported":
@@ -193,7 +202,10 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
 
     private func connect() {
         deadline(12, "连接超时，请检查 Tailscale 和 Mac 屏幕共享。")
-        transport.connect(grant, ready: { [weak self] in
+        transport.connect(grant, statusChanged: { [weak self] update in
+            guard let self, self.state != .closed, self.state != .holding else {return}
+            self.send(update)
+        }, ready: { [weak self] in
             guard let self, self.state == .connecting else { return }
             self.state = .negotiating
             self.deadline(120, "本次登录超时，已断开。")
@@ -211,6 +223,32 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    private func dismissWarning() {
+        warning?.dismiss(animated:false)
+        warning=nil
+    }
+    func requestDisconnect() {
+        guard state != .closed else {return}
+        guard state == .desktop || state == .checking || state == .holding else {
+            stop("已取消登录。")
+            return
+        }
+        guard let presenter=window?.rootViewController, presenter.presentedViewController == nil else {return}
+        let sheet=UIAlertController(title:"断开后 Mac 可能重新锁屏",message:"保留共享连接即可继续观看。",preferredStyle:.alert)
+        if state == .desktop {
+            sheet.addAction(UIAlertAction(title:"切回高清",style:.default){ [weak self] _ in
+                guard self?.state == .desktop else {return}
+                self?.send("check")
+            })
+        }
+        sheet.addAction(UIAlertAction(title:"保持连接",style:.cancel))
+        sheet.addAction(UIAlertAction(title:"断开会话",style:.destructive){[weak self] _ in
+            self?.stop("已断开，Mac 可能已重新锁屏。")
+        })
+        warning=sheet
+        presenter.present(sheet,animated:true)
+    }
+
     func canReturn(after lock: MacLock?,saved:Pairing?) -> Bool {
         state == .checking && grant.stillLocked(lock,saved:saved)
     }
@@ -218,6 +256,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
     func returnToDesktop(_ message: String) {
         guard state == .checking else { return }
         state = .desktop
+        switchHD.isEnabled=true
         banner.text = message
         send("show")
     }
@@ -226,6 +265,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         guard state == .checking else { return }
         timeout?.cancel()
         state = .holding
+        dismissWarning()
         endEditing(true)
         send("hide")
         isUserInteractionEnabled = false
@@ -236,6 +276,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
     func stop(_ reason: String, notify: Bool = true) {
         guard state != .closed else { return }
         state = .closed
+        dismissWarning()
         timeout?.cancel()
         timeout = nil
         transport.stop()

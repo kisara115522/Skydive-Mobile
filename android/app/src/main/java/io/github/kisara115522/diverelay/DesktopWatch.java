@@ -11,6 +11,7 @@ final class DesktopWatch extends WebSocketListener {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable ready,failed;
     private final Pairing device;
+    private final java.util.function.Consumer<String> state;
     private final String peer;
     private final WebSocket socket;
     private boolean challenged;
@@ -18,7 +19,8 @@ final class DesktopWatch extends WebSocketListener {
     private boolean closed;
     private final Runnable timeout=this::lost;
 
-    DesktopWatch(MainActivity app,String origin,String peer,Runnable ready,Runnable failed) {
+    DesktopWatch(MainActivity app,String origin,String peer,java.util.function.Consumer<String> state,Runnable ready,Runnable failed) {
+        this.state=state;
         this.peer=peer;
         this.ready=ready;
         this.failed=failed;
@@ -57,7 +59,7 @@ final class DesktopWatch extends WebSocketListener {
         main.post(()->{
             if(closed)return;
             try {
-                if(text.length()>512 || Link.now()-received>4000 || !device.matchesSavedDevice()){lost();return;}
+                if(text.length()>1024 || Link.now()-received>4000 || !device.matchesSavedDevice()){lost();return;}
                 var status=new JSONObject(text);
                 if(!challenged && status.getString("type").equals("challenge")){
                     challenged=true;
@@ -70,6 +72,11 @@ final class DesktopWatch extends WebSocketListener {
                 if(!ws.send("ack:"+(++sequence))){lost();return;}
                 main.removeCallbacks(timeout);
                 main.postDelayed(timeout,4000);
+                if(status.opt("locked") instanceof Boolean){
+                    var update=new JSONObject().put("locked",status.getBoolean("locked"));
+                    if(status.optJSONArray("displays")!=null)update.put("displays",status.getJSONArray("displays"));
+                    state.accept("status:"+update);
+                }
                 if(sequence==1)ready.run();
             }catch(Exception e){lost();}
         });

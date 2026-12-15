@@ -27,6 +27,7 @@ label{font-size:14px;color:#c5d2d1}
 #bar{display:flex;align-items:center;gap:9px;padding:8px 12px;background:#0b1113}
 #bar button{padding:8px 12px;width:auto;font-size:14px}
 #bar .primary{flex:1}
+@media(max-width:430px){#bar{gap:5px;padding:6px}#bar button{font-size:13px;padding:7px 8px}}
 #keybox{display:flex;gap:6px;padding:0 12px 6px;background:#0b1113}
 #keybox input{margin:0;min-width:0}
 #keybox button{width:auto;font-size:14px;white-space:nowrap}
@@ -48,9 +49,10 @@ label{font-size:14px;color:#c5d2d1}
 <div id="desktop" hidden>
  <div id="display"></div>
  <div id="bar">
+  <button id="screen" hidden>切换屏幕</button>
   <button id="keyboard">键盘</button>
   <button id="scale">原尺寸</button>
-  <button class="primary" id="resume">检查并切回高清</button>
+  <button class="primary" id="resume">切回高清</button>
  </div>
  <div id="keybox" hidden>
   <input id="keys" aria-label="向当前 Mac 登录窗口键入" type="password" placeholder="先轻点远端输入框" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go">

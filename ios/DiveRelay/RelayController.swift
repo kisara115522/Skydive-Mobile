@@ -328,7 +328,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         } else if embedded == nil {
             message="请先通过「检查并重连」确认已配对的 Mac。"
         } else {
-            message="请确认这是你自己的 Mac。登录后选择当前桌面，点「检查并切回高清」。"
+            message="请确认这是你自己的 Mac。选择当前桌面，解锁后自动切回高清。断开共享可能使 Mac 重新锁屏。"
         }
         if let target {message+="\n\n"+target.host}
         let sheet = UIAlertController(title: "远程登录 Mac", message: message, preferredStyle: .alert)
@@ -519,7 +519,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         disconnectButton.configuration?.baseForegroundColor = coral
         [skydive, badge, fps, disconnectButton].forEach(head.addArrangedSubview)
         disconnectButton.addAction(UIAction { [weak self] _ in
-            self?.disconnect("手机已断开。请在 Mac 确认 Skydive 已停止监听。")
+            guard let self else {return}
+            if let desktop=self.desktop { desktop.requestDisconnect() }
+            else { self.disconnect("手机已断开。请在 Mac 确认 Skydive 已停止监听。") }
         }, for: .touchUpInside)
         for b in [rotate, magnify, fit] { tools.addArrangedSubview(b) }
         tools.spacing = 7

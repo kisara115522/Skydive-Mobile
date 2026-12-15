@@ -262,7 +262,7 @@ public final class MainActivity extends Activity {
         String origin=verifiedOrigin;
         new android.app.AlertDialog.Builder(this)
             .setTitle("连接 Mac 屏幕共享")
-            .setMessage(RemoteLogin.host(origin,true)+"\n\n请确认这是你自己的 Mac。登录组件通过 Tailscale 直连此主机，仅本次使用密码。回到高清画面后会保持登录连接，断开或切到后台时关闭。")
+            .setMessage(RemoteLogin.host(origin,true)+"\n\n请确认这是你自己的 Mac。登录组件通过 Tailscale 直连此主机，仅本次使用密码。解锁后自动切回高清。断开或切到后台可能使 Mac 重新锁屏。")
             .setPositiveButton("继续",(d,i)->{
                 if(!canSignIn() || !origin.equals(verifiedOrigin) || desktop!=null){
                     toast("状态已变化，请重新检查 Mac");return;
@@ -520,7 +520,7 @@ public final class MainActivity extends Activity {
             bars(true);
         }));gap(top,5);
         top.addView(rotate);gap(top,6);
-        TextView leave=button("断开",false,v->disconnect("已结束串流。请在 Mac 确认 Skydive 已停止。"));
+        TextView leave=button("断开",false,v->requestDisconnect());
         leave.setTextColor(0xffffb19b);top.addView(leave);
         var t=new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.TOP);
         t.setMargins(dp(14),dp(22),dp(14),0);root.addView(top,t);
@@ -738,6 +738,10 @@ public final class MainActivity extends Activity {
         }
         if(visible && heldPress==0 && wide())ui.postDelayed(hide,2700);
     }
+    void requestDisconnect(){
+        if(desktop!=null)desktop.requestDisconnect();
+        else disconnect("已结束串流。请在 Mac 确认 Skydive 已停止。");
+    }
     void disconnect(String reason){cancelRetry();endLogin();if(link!=null)link.fail(reason);}
     void layoutVideo(){
         if(!live || root.getWidth()==0 || root.getHeight()==0 || surface==null || width<1 || height<1)return;
@@ -850,5 +854,5 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onDestroy(){endLogin();screenId++;disconnect("已断开");super.onDestroy();}
-    @Override public void onBackPressed(){if(offline!=null)leavePlayer("已返回首页");else if(live)disconnect("已断开");else if(connecting)cancelConnect();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(offline!=null)leavePlayer("已返回首页");else if(live)requestDisconnect();else if(connecting)cancelConnect();else super.onBackPressed();}
 }

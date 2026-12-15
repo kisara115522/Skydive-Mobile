@@ -16,7 +16,8 @@ final class MacLoginDialog {
     private final String origin,peer;
     private final Dialog dialog;
     private final LoginCanvas canvas;
-    private final TextView status;
+    private final TextView status, switchHD;
+    private android.app.AlertDialog warning;
     private final DesktopPipe pipe;
     private DesktopWatch watch;
     private final Events events;
@@ -29,7 +30,9 @@ final class MacLoginDialog {
         this.app=app;this.origin=origin;this.events=events;
         String host=RemoteLogin.host(origin,true);
         if(host==null || !origin.equals(Pairing.saved(app))) throw new IllegalArgumentException();
-        dialog=new Dialog(app,android.R.style.Theme_Material_NoActionBar);
+        dialog=new Dialog(app,android.R.style.Theme_Material_NoActionBar){
+            @Override public void cancel(){requestDisconnect();}
+        };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         var window=dialog.getWindow();
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -52,12 +55,17 @@ final class MacLoginDialog {
         name.setMaxLines(2);
         titles.addView(name);
         app.grow(top,titles);
-        top.addView(app.button("关闭",false,v->end("已结束远程桌面连接")));
+        switchHD=app.button("切回高清",false,v->canvasCheck());
+        switchHD.setTextColor(MainActivity.MINT);
+        switchHD.setVisibility(View.GONE);
+        top.addView(switchHD);
+        app.gap(top,6);
+        top.addView(app.button("断开",false,v->requestDisconnect()));
         content.addView(top,MainActivity.MATCH,MainActivity.WRAP);
         canvas=new LoginCanvas(app,this::event);
         content.addView(canvas,new LinearLayout.LayoutParams(-1,0,1));
         dialog.setContentView(content);
-        dialog.setOnCancelListener(d->end("已取消登录"));
+        dialog.setCanceledOnTouchOutside(false);
         pipe=new DesktopPipe(msg->main.post(()->{
             if(closed)return;
             if(msg.equals("open")){
@@ -84,20 +92,23 @@ final class MacLoginDialog {
                 if(!origin.equals(Pairing.saved(app))){end("配对已变更");return;}
                 if(watch!=null){end("请重新确认 Mac 连接。");return;}
                 try {
-                    watch=new DesktopWatch(app,origin,peer,()->{if(!closed)pipe.open(origin,peer);},
+                    watch=new DesktopWatch(app,origin,peer,canvas::deliver,()->{if(!closed)pipe.open(origin,peer);},
                         ()->end("Mac 登录授权已断开，请确认主机已更新并重新连接。"));
                 } catch(RuntimeException e){end("请重新检查 Mac 配对和主机状态。");}
                 break;
             case "next":pipe.read();break;
             case "authenticated":
                 connected=true;
-                status.setText("共享桌面 · 完成登录后切回高清");
+                status.setText("解锁后自动切回高清");
+                switchHD.setVisibility(View.VISIBLE);
                 main.removeCallbacks(timeout);
                 main.postDelayed(timeout,300000);
                 break;
             case "resume":
                 if(!connected||checking||playing)return;
                 checking=true;
+                hideWarning();
+                switchHD.setEnabled(false);
                 status.setText("正在检查 Mac 桌面…");
                 events.checkDesktop();break;
             case "closed":end("屏幕共享已结束");break;
@@ -108,22 +119,46 @@ final class MacLoginDialog {
         }
     }
 
+    private void canvasCheck(){
+        if(connected && !playing && !checking && !closed)canvas.deliver("check");
+    }
+
+    private void hideWarning(){
+        if(warning!=null){warning.dismiss();warning=null;}
+    }
+
+    void requestDisconnect(){
+        if(closed || warning!=null)return;
+        if(!connected){end("已取消登录");return;}
+        var builder=new android.app.AlertDialog.Builder(app)
+            .setTitle("断开后 Mac 可能重新锁屏")
+            .setMessage(playing ? "当前高清画面需要保留屏幕共享连接。断开将同时结束观看。" :
+                "登录完成后将自动切回高清并保留共享连接。如需继续观看，请保留连接。")
+            .setNegativeButton("断开会话",(d,i)->end("已断开，Mac 可能已重新锁屏。"))
+            .setOnDismissListener(d->warning=null);
+        if(playing || checking)builder.setPositiveButton("保持连接",null);
+        else builder.setPositiveButton("切回高清",(d,i)->canvasCheck()).setNeutralButton("继续登录",null);
+        warning=builder.show();
+    }
+
     boolean matches(String host,String address){return origin.equals(host) && peer.equals(address);}
     boolean checking(){return checking && !closed;}
     void firstFrame(){
         if(!checking())return;
         checking=false;
         playing=true;
+        hideWarning();
         main.removeCallbacks(timeout);
         canvas.deliver("hide");
         dialog.hide();
-        app.toast("高清画面已恢复。断开时会一并关闭远程桌面。");
+        app.toast("已切回高清。断开或切到后台可能使 Mac 重新锁屏。");
     }
 
     void showAgain(String message){
         if(!checking())return;
         checking=false;
-        status.setText("继续完成 Mac 登录");
+        status.setText("解锁后自动切回高清");
+        switchHD.setEnabled(true);
         canvas.deliver("show");
         app.toast(message);
     }
@@ -136,6 +171,7 @@ final class MacLoginDialog {
     void close(){
         if(closed)return;
         closed=true;
+        hideWarning();
         main.removeCallbacksAndMessages(null);
         if(watch!=null)watch.close();
         pipe.close();

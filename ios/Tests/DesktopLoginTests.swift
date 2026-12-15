@@ -128,7 +128,7 @@ private final class FakeDesktop: DesktopTransport {
             : [Data("RFB 003.008\n".utf8), Data([1, offeredType])]
     }
 
-    func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void) {
+    func connect(_ grant: DesktopGrant, statusChanged: @escaping (String) -> Void, ready: @escaping () -> Void, failed: @escaping () -> Void) {
         connectionCount += 1
         ready()
     }

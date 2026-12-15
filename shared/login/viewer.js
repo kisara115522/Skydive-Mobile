@@ -3,12 +3,15 @@
 import RFB from '@novnc/novnc';
 import {initLogging} from './node_modules/@novnc/novnc/core/util/logging.js';
 import {encodings} from './node_modules/@novnc/novnc/core/encodings.js';
+import {monitors} from './displays.mjs';
 initLogging("none");
 
 const el = id => document.getElementById(id);
 const ios=window.webkit?.messageHandlers?.skydive;
 let port=null, session=null, closed=false, authenticated=false, hidden=false, submitted=false;
-let pendingLogin=false, handoffTimer=null;
+let pendingLogin=false, handoffTimer=null, locked=null;
+let hostDisplays=null, chosen=0;
+
 const send=s=>{
     if(ios) ios.postMessage(s);
     else if(port) port.postMessage(s);
@@ -50,6 +53,45 @@ const channel={
 // to classic VNC, guest access, or anonymous RFB, even on older protocol versions.
 const ARD=30;
 class MacSession extends RFB {
+    _handleExtendedDesktopSize() {
+        const sock=this._sock;
+        if(!sock.rQwait('displays',4)) {
+            const count=sock.rQpeek8(), size=4+count*16;
+            if(count<=8 && !sock.rQwait('display list',size)) {
+                const bytes=sock.rQpeekBytes(size);
+                const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+                this.remoteDisplays=Array.from({length:count},(_,i)=>
+                    [8,10,12,14].map(offset=>data.getUint16(16*i+offset)));
+            }
+        }
+        const done=super._handleExtendedDesktopSize();
+        if(done)this.fitMonitor();
+        return done;
+    }
+    screens() {
+        return monitors(hostDisplays,this.remoteDisplays,this._fbWidth,this._fbHeight);
+    }
+    _updateClip() {
+        const screens=this.screens();
+        el('screen').hidden=screens.length<2;
+        if(chosen>screens.length)chosen=0;
+        el('screen').textContent=chosen===screens.length?'全部屏幕':'屏幕 '+(chosen+1)+'/'+screens.length;
+        const display=this._display;
+        if(!display || !screens[chosen] || !this.scaleViewport)return super._updateClip();
+        const [x,y,w,h]=screens[chosen];
+        // Use the viewer's own viewport, scale and input mapping. Leave the
+        // actual framebuffer intact; no image copy and no remote resizing.
+        display.clipViewport=true;
+        display.viewportChangeSize(w,h);
+        display.viewportChangePos(x-display._viewportLoc.x,y-display._viewportLoc.y);
+        this._setClippingViewport(true);
+    }
+    fitMonitor() {
+        if(!this._display || !this._fbWidth)return;
+        this._updateClip();
+        this._updateScale();
+    }
+
     _isSupportedSecurityType(type) {return type===ARD && super._isSupportedSecurityType(type);}
     _negotiateSecurity() {
         if (this._rfbVersion < 3.7) {finish('unsupported');return false;}
@@ -107,9 +149,11 @@ function open() {
         el('waiting').hidden=el('login').hidden=true;
         el('desktop').hidden=false;
         send("authenticated");
-        // Check once after macOS has had time to attach the original desktop.
-        // Any touch cancels this check so a second login window stays usable.
-        handoffTimer=setTimeout(checkDesktop,1250);
+        session.fitMonitor();
+        // On older hosts, retain the initial one-shot check. Current hosts
+        // notify us when macOS unlocks, even after a second login prompt.
+        if(locked===false)checkDesktop();
+        else if(locked===null)handoffTimer=setTimeout(checkDesktop,1250);
     });
     session.addEventListener("disconnect",()=>finish(authenticated?'closed':'failure'));
     session.addEventListener("securityfailure",()=>finish("failure"));
@@ -128,7 +172,25 @@ function receive(value) {
     if(closed || typeof value!=='string')return;
     if(value==="open")open();
     else if(value==="close")finish("closed");
-    else if(value==="show"||value==="hide")view(value==="show");
+    else if(value==="check")checkDesktop();
+    else if(value.startsWith("status:")) {
+        const status=JSON.parse(value.slice(7));
+        if(Array.isArray(status.displays)){
+            hostDisplays=status.displays;
+            chosen=0;
+            if(authenticated)session.fitMonitor();
+        }
+        if(typeof status.locked==="boolean"){
+            clearTimeout(handoffTimer);
+            const unlocked=locked!==false && !status.locked;
+            locked=status.locked;
+            if(unlocked)checkDesktop();
+        }
+    }
+    else if(value==="show"||value==="hide"){
+        if(value==="show" && locked!==null)locked=true;
+        view(value==="show");
+    }
     else if(value.startsWith("data:") && session) {
         const raw=atob(value.slice(5));
         const b=Uint8Array.from(raw,c=>c.charCodeAt(0));
@@ -161,12 +223,22 @@ function checkDesktop() {
 }
 el('desktop').addEventListener('pointerdown',()=>clearTimeout(handoffTimer),true);
 el('resume').onclick=checkDesktop;
+el('screen').onclick=()=>{
+    if(!session || !authenticated || hidden)return;
+    const screens=session.screens();
+    chosen=(chosen+1)%(screens.length+1);
+    session.dragViewport=false;
+    session.clipViewport=false;
+    session.scaleViewport=true;
+    el('scale').textContent='原尺寸';
+    session.fitMonitor();
+};
 el('scale').onclick=()=>{
     const scale=!session.scaleViewport;
     session.scaleViewport=scale;
     session.clipViewport=!scale;
     session.dragViewport=!scale;
-    el('scale').textContent=scale?"原尺寸":"全景";
+    el('scale').textContent=scale?"原尺寸":"适应窗口";
 };
 el('keyboard').onclick=()=>{
     el('keybox').hidden=!el('keybox').hidden;

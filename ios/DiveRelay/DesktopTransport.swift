@@ -97,7 +97,7 @@ enum TailnetRoute {
 
 @MainActor
 protocol DesktopTransport: AnyObject {
-    func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void)
+    func connect(_ grant: DesktopGrant, statusChanged: @escaping (String) -> Void, ready: @escaping () -> Void, failed: @escaping () -> Void)
     func read(_ receive: @escaping (Data) -> Void)
     func write(_ data: Data)
     func stop()
@@ -126,7 +126,7 @@ final class DesktopTCP: DesktopTransport {
 
     init(identity:Pairing) {self.identity=identity}
 
-    func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void) {
+    func connect(_ grant: DesktopGrant, statusChanged: @escaping (String) -> Void, ready: @escaping () -> Void, failed: @escaping () -> Void) {
         guard !started else {return}
         started=true
         failure=failed
@@ -173,6 +173,12 @@ final class DesktopTCP: DesktopTransport {
                     sequence+=1
                     self?.renewTimeout()
                     try await socket.send(.string("ack:\(sequence)"))
+                    if let value=status["locked"] as? NSNumber, CFGetTypeID(value)==CFBooleanGetTypeID() {
+                        var update:[String:Any]=["locked":value.boolValue]
+                        if let displays=status["displays"] as? [[Int]] {update["displays"]=displays}
+                        let data=try JSONSerialization.data(withJSONObject:update)
+                        statusChanged("status:"+String(decoding:data,as:UTF8.self))
+                    }
                     if sequence==1 {self?.openDesktop(grant,ready:ready)}
                 }
             } catch {self?.fail()}
