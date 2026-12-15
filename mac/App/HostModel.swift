@@ -39,6 +39,8 @@ final class HostModel: ObservableObject {
     private var handle: FileHandle?
     private var startingID=UUID()
     private var commandBusy=false
+    private var restoreAfterStop=false
+    var savedInput:Bool {defaults.string(forKey:"previousInput") != nil}
     private var wasRunning=false
     @Published private(set) var locked=false
     @Published private(set) var sharingDetected=false
@@ -158,13 +160,19 @@ final class HostModel: ObservableObject {
         }
     }
 
-    func restoreInput() {
-        guard let old=defaults.string(forKey:"previousInput") else{return}
-        if AudioDevices.current==AudioDevices.micUID && !AudioDevices.select(old) {
+    func restoreInput(confirmed:Bool) {
+        guard !started,let old=defaults.string(forKey:"previousInput") else {return}
+        guard let current=AudioDevices.current else {error="请检查 Mac 声音输入设备。";return}
+        if current==AudioDevices.micUID && (!confirmed || locked || asleep) {
+            note="已保留手机麦克风。确认 Skydive 结束监听后，可在设置中恢复原输入。"
+            return
+        }
+        if current==AudioDevices.micUID && !AudioDevices.select(old) {
             error="原输入设备不可用，请手动检查 Mac 声音设置。"
             return
         }
         defaults.removeObject(forKey:"previousInput")
+        note=""
         refresh()
     }
 
@@ -316,9 +324,10 @@ final class HostModel: ObservableObject {
         pairLink=""
         send("cancel")
     }
-    func stop(explicit:Bool=true) {
+    func stop(explicit:Bool=true,restoreAudio:Bool=false) {
         if explicit {defaults.set(false,forKey:"resume");wasRunning=false}
         guard let child,phase != .stopping else {return}
+        restoreAfterStop=explicit && restoreAudio && !locked && !asleep
         phase = .stopping
         pairLink=""
         send("stop")
@@ -337,7 +346,8 @@ final class HostModel: ObservableObject {
         child=nil; handle=nil
         phase = .stopped;active="";streaming=false;speaking=false;pairLink=""
         statusChanged?("off")
-        if !wasRunning {restoreInput()}
+        if !wasRunning {restoreInput(confirmed:restoreAfterStop)}
+        restoreAfterStop=false
         if let onStopped {onStopped()} else {resumeIfNeeded()}
     }
 

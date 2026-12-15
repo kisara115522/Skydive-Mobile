@@ -27,6 +27,7 @@ struct Dashboard:View {
     @State private var revoke:String?
     @State private var copied=false
     @State private var confirmStop=false
+    @State private var confirmInput=false
     init(model:HostModel, page:Int?=nil) {
         self.model=model
         let defaults=UserDefaults.standard
@@ -60,7 +61,7 @@ struct Dashboard:View {
                     UserDefaults.standard.set(false,forKey:"setupOpen")
                     page=destination
                 },stop:{
-                    if model.usingMic {confirmStop=true} else {model.stop()}
+                    if model.usingMic && model.savedInput {confirmStop=true} else {model.stop()}
                 })
             } else {
                 Picker("",selection:$page) {
@@ -109,11 +110,16 @@ struct Dashboard:View {
         .alert("撤销配对？",isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
             Button("撤销",role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
             Button("取消",role:.cancel){}
-        } message:{ _ in Text("对应手机将立即断开，再次连接需要重新扫码。") }
-        .alert("停止主机并恢复音频输入？",isPresented:$confirmStop) {
-            Button("停止主机",role:.destructive){model.stop()}
+        } message:{ _ in Text("对应手机的串流和新版内置登录授权将结束。外部查看器的会话需在系统屏幕共享中单独关闭。") }
+        .alert("停止主机",isPresented:$confirmStop) {
+            Button("停止并保留手机麦克风"){model.stop()}
+            Button("已结束监听，停止并恢复原输入"){model.stop(restoreAudio:true)}
             Button("取消",role:.cancel){}
-        } message:{ Text("请先结束 Skydive 监听，防止它听到原麦克风的声音。") }
+        } message:{ Text("恢复原输入可能让正在监听的应用接收环境声音。") }
+        .alert("恢复 Mac 原输入？",isPresented:$confirmInput) {
+            Button("已结束监听，恢复原输入"){model.restoreInput(confirmed:true)}
+            Button("取消",role:.cancel){}
+        } message:{Text("请先确认 Skydive 已停止监听。")}
     }
 
     @ViewBuilder private var home:some View {
@@ -138,7 +144,7 @@ struct Dashboard:View {
                                 .buttonStyle(ActionStyle(primary:true))
                         }
                         Button("停止主机") {
-                            if model.usingMic {confirmStop=true} else {model.stop()}
+                            if model.usingMic && model.savedInput {confirmStop=true} else {model.stop()}
                         }.buttonStyle(ActionStyle(destructive:true))
                     } else {
                         Button(model.started ? status:"启动主机") {model.start()}
@@ -310,7 +316,7 @@ struct Dashboard:View {
             }
             choice("麦克风与权限") {
                 Button("刷新"){model.refresh()}
-                Button("恢复原输入"){model.restoreInput()}
+                Button("恢复原输入"){confirmInput=true}.disabled(model.started || !model.savedInput)
             }
         }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
         Text("更改串流设置前请先停止主机。Mac 需保持唤醒、登录且已解锁。首次使用请先在 ChatGPT 中完成 Skydive 授权。")

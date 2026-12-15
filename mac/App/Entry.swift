@@ -177,7 +177,7 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
             host.stop(explicit:false)
             return .terminateLater
         }
-        host.restoreInput()
+        host.restoreInput(confirmed:false)
         return .terminateNow
     }
 }
