@@ -2,7 +2,7 @@ package io.github.kisara115522.diverelay;
 
 /** Run with assertions enabled. No network or installed viewer required. */
 public final class RemoteLoginTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         String origin="https://studio.tail123.ts.net:8443";
         assert "vnc://studio.tail123.ts.net:5900".equals(RemoteLogin.viewerAddress(origin,true));
         assert RemoteLogin.viewerAddress(origin,false)==null;
@@ -15,6 +15,21 @@ public final class RemoteLoginTest {
             "https://studio.tail123.ts.net:443","https://.tail123.ts.net:8443",
             "https://fake:bad@studio.tail123.ts.net:8443","https://studio.tail123.ts.net:8443/stream"
         }) assert RemoteLogin.viewerAddress(bad,true)==null : bad;
+
+        for (String ip:new String[]{"100.64.0.1","100.127.255.254","fd7a:115c:a1e0::1"}) {
+            var address=java.net.InetAddress.getByName(ip);
+            assert MacRoute.privatePeer(address);
+            assert MacRoute.select(new java.net.InetAddress[]{address}).getPort()==5900;
+        }
+        for (String ip:new String[]{"100.63.255.255","100.128.0.1","192.168.1.1","127.0.0.1",
+                "fd7a:115c:a1e1::1","::1","8.8.8.8"}) {
+            var invalid=java.net.InetAddress.getByName(ip);
+            assert !MacRoute.privatePeer(invalid);
+            try {
+                MacRoute.select(new java.net.InetAddress[]{java.net.InetAddress.getByName("100.65.0.1"),invalid});
+                throw new AssertionError("mixed DNS accepted");
+            } catch(java.net.UnknownHostException expected) {}
+        }
 
         var r=new RemoteLogin.ReturnCheck();
         r.background();

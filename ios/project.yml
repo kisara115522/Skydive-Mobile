@@ -8,15 +8,18 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: io.github.kisara115522.DiveRelay
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: 3
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: 4
     SUPPORTS_MACCATALYST: NO
     GENERATE_INFOPLIST_FILE: NO
 targets:
   DiveRelay:
     type: application
     platform: iOS
-    sources: [DiveRelay]
+    sources:
+      - path: DiveRelay
+      - path: ../shared/login/Viewer.html
+        buildPhase: resources
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
@@ -45,7 +48,7 @@ targets:
   DiveRelayTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests/RelayTests.swift]
+    sources: [Tests/RelayTests.swift, Tests/DesktopLoginTests.swift]
     dependencies:
       - target: DiveRelay
     settings:

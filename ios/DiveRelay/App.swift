@@ -23,6 +23,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         controller.background()
     }
 
+    func sceneDidDisconnect(_ scene: UIScene) {
+        controller.disconnect("会话已停止。")
+    }
+
     func sceneDidBecomeActive(_ scene: UIScene) {
         controller.resume()
     }

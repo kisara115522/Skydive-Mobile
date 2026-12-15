@@ -24,6 +24,9 @@ public final class MainActivity extends Activity {
     SurfaceView surface;
     TextView help,status,details,talk,rotate,modeText;
     Link link;
+    MacLoginDialog desktop;
+    String verifiedOrigin;
+    long lockedAt;
     int width=16,height=10;
     boolean chrome=true,pressed,live;
     int screenId,retries;
@@ -150,7 +153,7 @@ public final class MainActivity extends Activity {
             String guidance=Boolean.FALSE.equals(screenSharing) ?
                 "未检测到系统屏幕共享。请先在 Mac 上开启，仅允许自己的账户。" :
                 screenSharing==null ? "未确认屏幕共享状态。请先登录这台 Mac。" :
-                "画面和语音已暂停。请在可信远程桌面应用中登录这台 Mac。";
+                "画面与语音已暂停。登录正在运行 Skydive 的 Mac 用户后，可切回高清。";
             TextView state=text(guidance,15,WHITE,false);
             state.setGravity(Gravity.CENTER);
             home.addView(state,lp(MATCH,WRAP,18));
@@ -160,14 +163,13 @@ public final class MainActivity extends Activity {
         int panelWidth=Math.min(dp(390),getResources().getDisplayMetrics().widthPixels-dp(56));
         home.addView(actions,lp(Math.max(dp(200),panelWidth),WRAP,0));
         if(known) {
-            boolean canLaunch=lockNotice && Boolean.TRUE.equals(screenSharing)
-                && RemoteLogin.host(Pairing.saved(this),tailnet)!=null;
-            if(canLaunch)actions.addView(button("打开远程桌面",true,v->loginGuide()),lp(MATCH,dp(56),0));
+            boolean canLaunch=canSignIn();
+            if(canLaunch)actions.addView(button("在 App 内登录 Mac",true,v->confirmLogin()),lp(MATCH,dp(56),0));
             actions.addView(button(lockNotice?"检查并重连":"连接 Mac",!canLaunch,v->{
                 cancelRetry();checkOnce=lockNotice;connect(null);
             }),lp(MATCH,dp(56),canLaunch?12:0));
             LinearLayout row=box(false);
-            if(!canLaunch) {grow(row,button("远程登录",false,v->loginGuide()));gap(row,10);}
+            grow(row,button(canLaunch?"其他查看器":"远程登录",false,v->loginGuide()));gap(row,10);
             grow(row,button("管理配对",false,v->manage()));
             actions.addView(row,lp(MATCH,dp(52),12));
         } else {
@@ -183,6 +185,47 @@ public final class MainActivity extends Activity {
         home.addView(help,lp(MATCH,WRAP,10));
         home.setAlpha(0f);
         home.animate().alpha(1f).setDuration(155).start();
+    }
+
+    boolean canSignIn(){
+        return foreground && lockNotice && Boolean.TRUE.equals(screenSharing)
+            && Boolean.TRUE.equals(tailnet) && verifiedOrigin!=null
+            && verifiedOrigin.equals(Pairing.saved(this)) && Link.now()-lockedAt<120000
+            && RemoteLogin.host(verifiedOrigin,true)!=null;
+    }
+    void confirmLogin(){
+        cancelRetry();
+        if(!canSignIn()){toast("请先点「检查并重连」，确认当前锁屏状态");return;}
+        String origin=verifiedOrigin;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("连接 Mac 屏幕共享")
+            .setMessage(RemoteLogin.host(origin,true)+"\n\n请确认这是你自己的 Mac。登录组件通过 Tailscale 直连此主机，仅本次使用密码。回到高清画面后会保持登录连接，断开或切到后台时关闭。")
+            .setPositiveButton("继续",(d,i)->{
+                if(!canSignIn() || !origin.equals(verifiedOrigin) || desktop!=null){
+                    toast("状态已变化，请重新检查 Mac");return;
+                }
+                try{
+                    desktop=new MacLoginDialog(this,origin,new MacLoginDialog.Events(){
+                        public void checkDesktop(){
+                            if(!foreground || !origin.equals(Pairing.saved(MainActivity.this))) {
+                                endLogin();return;
+                            }
+                            cancelRetry();checkOnce=true;
+                            connect(null);
+                        }
+                        public void ended(String reason){
+                            desktop=null;cancelRetry();
+                            if(live && link!=null)link.fail(reason);
+                            else showHome(reason);
+                        }
+                    });
+                    desktop.open();
+                }catch(RuntimeException e){endLogin();toast("登录组件不可用，请更新 Android System WebView 或使用其他查看器。");}
+            })
+            .setNegativeButton("取消",null).show();
+    }
+    void endLogin(){
+        if(desktop!=null){desktop.close();desktop=null;}
     }
 
     void loginGuide() {
@@ -240,6 +283,7 @@ public final class MainActivity extends Activity {
 
     void manage(){
         cancelRetry();
+        endLogin();
         new android.app.AlertDialog.Builder(this).setTitle("管理配对")
             .setItems(new String[]{"扫描新配对码","从相册识别","粘贴新配对链接","忘记此 Mac"},(d,i)->{
                 if(i==0)scan();
@@ -320,7 +364,7 @@ public final class MainActivity extends Activity {
             public void surfaceCreated(SurfaceHolder holder){
                 if(screenId!=generation || link!=null) return;
                 try {link=new Link(pair,holder.getSurface(),new Listener(generation));}
-                catch(RuntimeException e){ui.post(()->{if(screenId==generation)showHome("链接无效，请复制完整的 HTTPS 配对链接。");});}
+                catch(RuntimeException e){ui.post(()->{if(screenId==generation){endLogin();showHome("无法连接，请检查配对信息。");}});}
             }
             public void surfaceChanged(SurfaceHolder h,int fmt,int w,int hgt){}
             public void surfaceDestroyed(SurfaceHolder h){
@@ -392,19 +436,35 @@ public final class MainActivity extends Activity {
         final int generation;
         Listener(int id){generation=id;}
         void post(Runnable action){ui.post(()->{if(generation==screenId)action.run();});}
-        public void locked(Boolean sharing,Boolean privateNetwork){post(()->{
+        public void locked(Boolean sharing,Boolean privateNetwork,String verified){post(()->{
             cancelRetry();link=null;
             lockNotice=true;screenSharing=sharing;tailnet=privateNetwork;
+            lockedAt=Link.now();verifiedOrigin=verified;
             checkOnce=false;
+            if (desktop!=null && (!desktop.checking() || !canSignIn()))endLogin();
             showHome("");
+            if(desktop!=null)desktop.showAgain("Mac 仍处于锁屏状态，请在当前桌面完成登录。");
+        });}
+        public void firstFrame(){post(()->{
+            if(desktop!=null) desktop.firstFrame();
         });}
         public void size(int w,int h){
             post(()->{width=w;height=h;layoutVideo();bars(true);});
         }
         public void finish(String reason){post(()->{
             link=null;
-            if(reason.contains("授权") || reason.contains("证书") || reason.contains("身份") || reason.contains("密钥"))
+            boolean rejected=reason.contains("授权") || reason.contains("证书") ||
+                reason.contains("身份") || reason.contains("密钥");
+            if(rejected) {
+                cancelRetry();verifiedOrigin=null;lockNotice=false;
+            }
+            if(desktop!=null && desktop.checking() && !rejected && foreground){
                 cancelRetry();
+                showHome(reason);
+                desktop.showAgain("高清连接未就绪，请检查网络后再试。");
+                return;
+            }
+            if(desktop!=null){cancelRetry();endLogin();}
             showHome(reason);
             scheduleRetry();
         });}
@@ -446,7 +506,7 @@ public final class MainActivity extends Activity {
         }
         if(visible && !pressed && wide())ui.postDelayed(hide,4300);
     }
-    void disconnect(String reason){cancelRetry();if(link!=null)link.fail(reason);}
+    void disconnect(String reason){cancelRetry();endLogin();if(link!=null)link.fail(reason);}
     void layoutVideo(){
         if(!live || root.getWidth()==0 || root.getHeight()==0 || surface==null || width<1 || height<1)return;
         double s=Math.min(root.getWidth()/(double)width,root.getHeight()/(double)height);
@@ -515,9 +575,10 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop(){
         foreground=false;loginReturn.background();ui.removeCallbacks(retry);
+        if(desktop!=null){cancelRetry();endLogin();}
         if (link!=null)link.fail("已暂停，返回后会自动重连。");
         super.onStop();
     }
-    @Override protected void onDestroy(){screenId++;disconnect("已断开");super.onDestroy();}
+    @Override protected void onDestroy(){endLogin();screenId++;disconnect("已断开");super.onDestroy();}
     @Override public void onBackPressed(){if(live)disconnect("已断开");else super.onBackPressed();}
 }

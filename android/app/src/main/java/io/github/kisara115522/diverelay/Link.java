@@ -18,9 +18,10 @@ import org.json.JSONObject;
 final class Link extends WebSocketListener implements Decoder.Listener {
     interface UI {
         void size(int w,int h);
+        void firstFrame();
         void status(String mode,int fps,int level,boolean active);
         void finish(String msg);
-        void locked(Boolean sharing,Boolean tailnet);
+        void locked(Boolean sharing,Boolean tailnet,String verified);
         void rect(double x,double y,double zoom);
         void audioError();
         void skyMessage(String message);
@@ -146,7 +147,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         else fail("连接已结束");
     }
     @Override public void size(int w,int h) {ui.size(w,h);}
-    @Override public void frame() {first=0;frames.incrementAndGet();}
+    @Override public void frame() {
+        if (first!=0) {first=0;ui.firstFrame();}
+        frames.incrementAndGet();
+    }
     @Override public void requestKey() {
         if (now()-lastKey>280) {lastKey=now();socket.send("{\"type\":\"key\"}");}
     }
@@ -197,7 +201,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private synchronized void locked(Boolean sharing,Boolean tailnet) {
         if(closed)return;
         closeTransport();
-        ui.locked(sharing,tailnet);
+        ui.locked(sharing,tailnet,ready && pairing.matchesSavedDevice() ? pairing.origin : null);
     }
     @Override public synchronized void fail(String reason) {
         if (closed) return;

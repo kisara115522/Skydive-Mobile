@@ -4,7 +4,7 @@
 
 ## 第一次连接
 
-1. 在 Xcode 打开 [DiveRelay.xcodeproj](DiveRelay.xcodeproj)，选择 DiveRelay 目标，在 Signing & Capabilities 中选择自己的开发团队，按需修改 Bundle Identifier。连接 iPhone，选择设备后运行。工程没有第三方 iOS 依赖。只有重新生成工程时才需要 XcodeGen。
+1. 在 Xcode 打开 [DiveRelay.xcodeproj](DiveRelay.xcodeproj)，选择 DiveRelay 目标，在 Signing & Capabilities 中选择自己的开发团队，按需修改 Bundle Identifier。连接 iPhone，选择设备后运行。请保留仓库中的 [离线登录资源](../shared/login/Viewer.html)，Xcode 会自动打包。只有重新生成工程时才需要 XcodeGen。
 2. **需要在外面连接**时，请在首次配对前在两端登录同一 Tailscale 账号，按[主机说明](../README.md)配置 HTTPS。在 Mac 的仓库根目录运行 `./run.sh --tailnet --audio meter`。只在家中同一网络使用时，可以改用 `./run.sh --lan --audio meter`，无需安装 Tailscale 或证书。
 3. 直接扫描自己 Mac 上的二维码，点「从相册识别」选择配对码截图，或点「粘贴链接」。先核对完整主机地址和端口，再点「连接」。需要时允许本地网络访问。配对成功后手机不保存一次性口令。
 4. 手机显示画面后点「启用麦克风」，完成授权，再按住「按住测音」。测音模式只检查接收到的声音强度，不会把声音送入 Skydive。
@@ -33,12 +33,26 @@
 
 ## Mac 锁屏后如何登录
 
-Mac 报告锁屏时，iPhone 会关闭串流和麦克风，停止自动重试。若只收到锁屏关闭码，界面会显示屏幕共享状态未知。Skydive Mobile 不接收、存储或发送 macOS 登录密码，也不模拟键盘输入。
+Mac 报告锁屏时，iPhone 会关闭高清串流和麦克风，停止自动重试。若只收到锁屏关闭码，界面会显示屏幕共享状态未知。
 
-1. **提前在 Mac 设置。** 在「系统设置 → 通用 → 共享 → 屏幕共享」中选择仅允许自己的用户。不要开放通用 VNC 密码，也不要把屏幕共享端口暴露到公网。参阅 [Apple 屏幕共享指南](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)。
-2. **在 iPhone 设置。** 使用 Tailscale 配对后，在受信任的 Screens 5 中保存同一台 Mac 的完整 `.ts.net` 主机名，选择「Mac 用户」认证。已配对首页的「远程登录」可查看设置说明或复制地址。复制的内容仅为主机名，手机本地剪贴板保留 90 秒。
-3. **需要登录时。** 点「远程登录」，核对地址后主动选择「打开 Screens 5」。在远程桌面客户端内自行登录。仅在主动点选后，App 才会通过 [Screens 的已保存连接方案](https://help.edovia.com/en/screens-5/features/url-schemes)传递配对的主机名，不附带用户名、密码、配对口令或其他参数。没有可信的 Tailscale 配对地址时，仅显示说明。
-4. **返回观看。** 从 Screens 回到前台后，手机只检查一次，且保持静音。如果还没完成登录，稍后点「检查并重连」。旧主机未发送锁屏消息时，可在首页主动打开登录说明。若 Mac 还没有开启屏幕共享，需要在 Mac 上完成设置。
+**提前设置。** 在 Mac 的「系统设置 → 通用 → 共享 → 屏幕共享」中仅允许自己的用户。不要开放通用 VNC 密码，也不要把屏幕共享端口暴露到公网。参阅 [Apple 屏幕共享指南](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)。
+
+### App 内登录（实验）
+
+此功能仍需真机验证。它依赖已配对的 Tailscale 主机、已登录的 macOS 用户会话和可用的系统屏幕共享服务。没有测试过注销、重启或 FileVault 预启动状态。
+
+1. 已配对的手机使用「连接 Mac」或「检查并重连」。只有验证通过且 Mac 明确报告锁屏、屏幕共享已开启、当前连接使用 Tailscale，才可能显示内置入口。仅有关闭码、普通局域网地址或未配对的链接均不足以启用。
+2. 在「远程登录」核对主机后点「在 App 内登录（实验）」。手机只允许连接已配对主机的 Tailscale 私网数字地址和固定端口 5900。地址解析混入公网结果时拒绝连接。
+3. 在离线视图中，使用正在运行 Skydive 的 Mac 用户手动认证。认证只向 macOS 自带的屏幕共享服务发起。若远端桌面仍显示锁屏，请在该界面手动登录。不要在不熟悉的窗口输入账户信息。
+4. 认证成功后 App 自动检查一次。若 Mac 仍显示登录窗口，请手动登录并点「检查并切回高清」。手机先把远程桌面设为只读，检查原有高清串流。收到第一帧后，屏幕共享连接仍保持只读，以降低断开即重新锁屏的风险。若主机仍在锁屏或暂时无法恢复画面，返回登录视图。断开、切后台或连接失败将关闭内置会话。此连接不会自动重试。
+
+内置视图使用随 App 打包的 [noVNC](https://github.com/novnc/noVNC) 和非持久化 WebKit 页面，应用层只接收并转发协议字节。登录资料不存入配对记录，不发送给 Skydive Mobile 的 Mac 主机进程或第三方服务。仅支持 Apple Remote Desktop 账户认证，不接受无认证和传统 VNC 密码模式。剪贴板同步关闭。
+
+### 使用 Screens 5
+
+如果更喜欢外部客户端，在受信任的 Screens 5 中保存同一台 Mac 的完整 `.ts.net` 主机名，选择「Mac 用户」认证。首页「远程登录」可查看设置说明或复制地址，复制的内容只有主机名，在手机本地剪贴板保留 90 秒。
+
+点「打开 Screens 5」后，在客户端内自行登录。仅在主动点选后，App 才通过 [Screens 的已保存连接方案](https://help.edovia.com/en/screens-5/features/url-schemes)传递配对的主机名，不附带用户名、密码、配对口令或其他参数。从 Screens 回到前台后，手机只检查一次，且保持静音。没有可信的 Tailscale 配对地址时，仅显示说明。
 
 ## 从 iPhone 打开 Skydive
 
@@ -64,5 +78,7 @@ uv run --frozen python ios/Tests/fixture.py
 ```
 
 该服务只在 127.0.0.1 的 18861 端口提供生成的彩条信号。测试使用主机的 SocketSession 与音量计，验证首次配对、重连签名、视频回执、心跳、H.264 可显示状态、手动旋转、断开和合成 PCM 上行，不访问桌面或麦克风。模拟服务会截获三项 Skydive 请求并返回预设的成功和失败结果，不会打开或操作真实 Skydive。锁屏测试只使用协议消息和模拟关闭码，不锁定 Mac，也不调用真实远程桌面客户端。证书测试在回环地址的临时端口读取主机 `lan.server_identity` 生成的真实公钥证书，校验其指纹和 Apple 的信任策略。完成后按 Ctrl+C 停止服务。无服务时此项会跳过。
+
+内置登录测试加载实际打包的离线页面，以内存模拟连接验证安全类型拒绝、停止与凭据输入前等待。测试不输入登录资料，也不接触真实 Mac 的屏幕共享服务。
 
 模拟器通过不代表真机时延、扫码、麦克风路由或 Skydive 控制都已验证。首次真机使用时，依次检查双屏切换、横竖屏、前后台切换、拔设备和网络中断。

@@ -64,6 +64,11 @@ final class Pairing {
         }
     }
 
+    boolean matchesSavedDevice(){
+        return !enrolling && origin.equals(store.getString("origin","")) &&
+            alias.equals(store.getString("alias","")) && pin.isEmpty();
+    }
+
     static String b64(byte[] b){return Base64.encodeToString(b,Base64.NO_WRAP);}
     synchronized String hello() throws Exception {
         if(enrolling) {

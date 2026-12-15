@@ -1,5 +1,7 @@
 # Skydive Mobile
 
+> **0.4 experimental mobile branch** · Built-in Mac sign-in is being tested. Version 0.3 and the external viewer paths remain available. The 0.3 Mac host works with these clients.
+
 **Watch your Mac and talk to ChatGPT Skydive from Android or iPhone.** Skydive Mobile is an independent prototype, unaffiliated with OpenAI. It streams the Mac desktop to a native phone app. The menu bar host can open [Skydive](https://learn.chatgpt.com/docs/features/skydive) on demand and route push-to-talk audio through the included virtual microphone.
 
 出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一 Tailscale 账号在线，Mac 保持唤醒并运行主机。需要在外面登录已锁定的 Mac，请提前完成[屏幕共享设置](mac/README.md#锁屏后远程登录)。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。触摸只改变观看范围，不会点击 Mac 上的内容。
@@ -32,13 +34,14 @@ To build a local test package, clone this repo on an Apple Silicon Mac and run `
 
 ### If the Mac locks while you are away
 
-Version 0.3 adds **远程登录** (remote desktop sign-in). Screen and microphone streaming stop on lock. A paired phone can still check the Mac’s status. New enrollment is suspended. A trusted remote desktop viewer handles the actual login. This requires setup **on the Mac before leaving**.
+Screen and microphone streaming stop on lock. A paired phone can still check the Mac’s status. New enrollment is suspended. Remote desktop login requires setup **on the Mac before leaving**.
 
 1. In the Mac host, open **远程登录** → **打开共享设置**. Turn on [Apple Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac) for your own Mac user only. Restrict access to trusted networks. Do not expose port 5900 publicly or enable a shared legacy VNC password.
-2. Use a trusted Mac-user-compatible viewer over your tailnet. On Android the app can hand off to AVNC or bVNC if installed. On iPhone configure a [saved Screens 5 connection](https://help.edovia.com/en/screens-5/features/url-schemes) first. Confirm the Mac address and authentication method in the viewer. Only the saved host name and the desktop port are needed. Never give your Mac password to Skydive Mobile.
-3. Sign in to your existing session and return. The app checks once and resumes with the microphone off. For a manual check use **检查并重连**. The saved device key answers a fresh challenge automatically.
+2. Open the paired Mac in the phone app. The **在 App 内登录** option is only available after the paired host confirms a locked session, Screen Sharing and Tailscale. Verify the Mac’s name before continuing. The [offline login component](shared/login/) connects directly to that Mac’s screen-sharing service. It does not use an external website or require a separate VNC app.
+3. Use the Mac user who already has Skydive open. The Mac may also show its lock window after the first prompt. Select the current desktop. The app checks for HD playback once after authentication. If macOS needs another login, complete it in the shared desktop and tap **检查并切回高清**. The normal host rechecks the paired device and waits for a decoded video frame. The desktop connection stays open in read-only mode until disconnect. Going to the background closes the built-in session. A Mac may relock on disconnect.
+4. If your Mac does not support the offered authentication method, use the original external viewer option. Android can open AVNC or bVNC. iPhone can open a [saved Screens 5 connection](https://help.edovia.com/en/screens-5/features/url-schemes). Do not enable weak VNC passwords to work around an incompatibility.
 
-The handoff and reconnect logic were tested in simulators. The system service indicator cannot confirm account permissions, viewer compatibility, or external reachability. Test with cellular data before relying on this away from home. This flow does not handle shutdown, a sleeping host, or FileVault preboot.
+The offline component, protocol guardrails and reconnect states were tested with synthetic peers. Real Mac account login, sharing the original desktop and maintaining it through the H.264 handoff still need physical-device testing. The system service indicator cannot confirm account permissions, viewer compatibility, or external reachability. Test with cellular data before relying on this away from home. This flow does not handle shutdown, a sleeping host, or FileVault preboot.
 
 ### Optional command-line host
 
