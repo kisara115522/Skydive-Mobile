@@ -290,7 +290,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         more.accessibilityLabel = expanded ? "收起选项" : "更多选项"
         heading.text = macLock == nil ? "连接你的 Mac" : "Mac 已锁屏"
         loginHelp.isHidden = !hasSavedHost || pending
-        loginHelp.configuration?.title = macLock?.sharing == false ? "查看屏幕共享设置" : "远程登录"
+        loginHelp.configuration?.title = desktopGrant?.fresh() == true ? "在 App 内登录 Mac" :
+            (macLock?.sharing == false ? "查看屏幕共享设置" : "远程登录")
         exitLock.isHidden = macLock == nil
         savedHost.isHidden = !hasSavedHost
         connectSaved.configuration?.title = macLock == nil ? "连接 Mac" : "检查并重连"
@@ -310,33 +311,35 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         if retryTicket != nil { disconnect("已暂停自动重连。") }
         cancelImage()
         let target = SavedScreen(saved, lock: macLock)
-        let guide = "在 Mac 的「系统设置 → 通用 → 共享 → 屏幕共享」中仅允许自己的账户。"
-        let embedded = desktopGrant.flatMap { $0.matches(saved) ? $0 : nil }
-        var message = guide
-        if let target {
-            if embedded != nil {
-                message += "\n\n内置登录为实验功能，通过 Tailscale 直接连接下方 Mac 的屏幕共享。请核对主机后继续。"
-            } else {
-                message += "\n\n请先检查并重连。若 Mac 已锁屏且启用了屏幕共享，可选择内置登录。"
-            }
-            message += "\n\n也可在 Screens 5 保存此地址并选择「Mac 用户」认证。\n\n" + target.host
-            if macLock?.sharing == false {
-                message += "\n\n屏幕共享尚未开启，请先在 Mac 设置。"
-            } else if macLock?.sharing == nil {
-                message += "\n\n屏幕共享状态未知，请先确认已设置。"
-            }
-        } else {
-            message += "\n\n此配对没有可验证的 Tailscale 地址。请在 Mac 上登录，或使用自己的远程桌面客户端。"
+        if target != nil && (macLock == nil || desktopGrant?.fresh() == false) {
+            connect(saved,once:true,loginRequested:true)
+            return
         }
+        let embedded = desktopGrant.flatMap { $0.fresh() && $0.matches(saved) ? $0 : nil }
+        var message: String
+        if target == nil {
+            message="内置登录需要在 Mac 选择「外出 · Tailscale」并重新配对。"
+        } else if macLock?.sharing == false {
+            message="在 Mac 的「系统设置 → 通用 → 共享」打开屏幕共享，访问范围仅选择自己的账户。"
+        } else if macLock?.sharing == nil {
+            message="请点「检查并重连」重新获取 Mac 锁屏状态。"
+        } else if macLock?.peer == nil {
+            message="请将 Mac 主机更新至 0.4.2 或更新版本，再点「检查并重连」。"
+        } else if embedded == nil {
+            message="请先通过「检查并重连」确认已配对的 Mac。"
+        } else {
+            message="请确认这是你自己的 Mac。登录后选择当前桌面，点「检查并切回高清」。"
+        }
+        if let target {message+="\n\n"+target.host}
         let sheet = UIAlertController(title: "远程登录 Mac", message: message, preferredStyle: .alert)
         if let embedded {
-            sheet.addAction(UIAlertAction(title: "在 App 内登录（实验）", style: .default) { [weak self] _ in
+            sheet.addAction(UIAlertAction(title: "在 App 内登录 Mac", style: .default) { [weak self] _ in
                 self?.presentDesktop(embedded)
             })
         }
         if let target {
-            if macLock?.sharing != false {
-                sheet.addAction(UIAlertAction(title: "打开 Screens 5", style: .default) { [weak self] _ in
+            if macLock?.sharing == true && UIApplication.shared.canOpenURL(target.url) {
+                sheet.addAction(UIAlertAction(title: "使用已安装的 Screens 5", style: .default) { [weak self] _ in
                     self?.openScreens(target)
                 })
             }
@@ -355,10 +358,12 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func presentDesktop(_ grant: DesktopGrant) {
         guard !inactive, desktop == nil, relay == nil, grant == desktopGrant,
               macLock?.tailnet == true, macLock?.sharing == true,
-              grant.matches(try? store.read()) else { return }
+              let device=try? store.read(), grant.matches(device) else { return }
+        guard grant.fresh() else { reconnect(manual:true,once:true); return }
+        desktopGrant=nil
         allowReconnect = false
         loginReturn = LoginReturn()
-        let viewer = DesktopViewer(grant: grant, transport: DesktopTCP())
+        let viewer = DesktopViewer(grant: grant, transport: DesktopTCP(identity:device))
         desktop = viewer
         updateOrientation()
         viewer.frame = view.bounds
@@ -373,7 +378,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             }
             self.connect(saved, once: true)
             let timeout = DispatchWorkItem { [weak self] in
-                self?.restoreLogin("未能取得高清画面，请检查 Mac 登录状态。")
+                guard let self,self.desktop?.state == .checking else {return}
+                self.disconnect("高清连接超时，已关闭登录会话。请重新连接。")
             }
             self.checkTimeout = timeout
             DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
@@ -414,7 +420,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             guard let self else { return }
             self.loginReturn.didOpen(opened)
             if !opened {
-                self.info.text = "无法打开 Screens 5，可点「远程登录」复制地址。"
+                self.info.text = "请点「检查并重连」，使用内置登录。"
                 self.view.setNeedsLayout()
             } else if !self.inactive {
                 self.checkAfterLogin()
@@ -816,7 +822,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         present(alert, animated: true)
     }
 
-    func connect(_ pairing: Pairing, once: Bool = false) {
+    func connect(_ pairing: Pairing, once: Bool = false, loginRequested: Bool = false) {
         guard relay == nil, desktop == nil || desktop?.state == .checking else { return }
         if desktop == nil { desktopGrant = nil }
         let resumedDevice = pairing.secret == nil ? pairing : nil
@@ -872,9 +878,12 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.ended = { [weak self, weak connection] reason in
             guard let self, let connection, self.relay === connection else { return }
-            if self.desktop?.state == .checking,
-               (connection.retryable || (connection.macLock?.sharing == true && connection.macLock?.tailnet == true)) {
-                self.restoreLogin(connection.macLock == nil ? reason : "Mac 仍处于锁屏，请完成登录再检查。")
+            if let desktop=self.desktop, desktop.state == .checking {
+                if desktop.canReturn(after:connection.macLock,saved:try? self.store.read()) {
+                    self.restoreLogin("Mac 仍处于锁屏，请完成登录再检查。")
+                } else {
+                    self.disconnect("已关闭登录会话。"+reason)
+                }
             } else if let lock = connection.macLock {
                 self.disconnect(reason)
                 self.macLock = lock
@@ -882,6 +891,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                     self.desktopGrant = DesktopGrant(signed: resumedDevice, saved: try? self.store.read(), lock: lock)
                 }
                 self.refreshHost()
+                if loginRequested {self.remoteLoginGuide()}
             } else if self.allowReconnect && connection.retryable {
                 self.interruptedPlayback(reason)
             } else {
@@ -899,7 +909,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         talk.isEnabled = false
         talk.isHidden = true
         if desktop == nil {
-            info.text = "正在连接 Mac，等待画面…"
+            info.text = loginRequested ? "正在检查 Mac，已解锁时直接进入桌面…" : "正在连接 Mac，等待画面…"
             refreshHost()
             let timeout = DispatchWorkItem { [weak self, weak connection] in
                 guard let self, let connection, self.relay === connection, !self.framesReceived else { return }

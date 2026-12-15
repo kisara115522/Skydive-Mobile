@@ -7,6 +7,15 @@ import Network
 struct DesktopGrant: Equatable {
     let screen: SavedScreen
     let peer: String
+    private let issuedAt=ProcessInfo.processInfo.systemUptime
+
+    func fresh(at now: Double = ProcessInfo.processInfo.systemUptime) -> Bool {
+        (0..<120).contains(now-issuedAt)
+    }
+
+    func stillLocked(_ lock:MacLock?, saved:Pairing?) -> Bool {
+        lock?.sharing == true && lock?.tailnet == true && lock?.peer == peer && matches(saved)
+    }
     private let publicKey: String
     private let origin: String
 
@@ -94,8 +103,20 @@ protocol DesktopTransport: AnyObject {
     func stop()
 }
 
+// The paired host only receives device proofs and status acknowledgements.
+// macOS Screen Sharing stays on its own validated private endpoint.
+private final class DesktopRedirectPolicy: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    func urlSession(_ session:URLSession, task:URLSessionTask,
+                    willPerformHTTPRedirection response:HTTPURLResponse, newRequest request:URLRequest,
+                    completionHandler:@escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
 @MainActor
 final class DesktopTCP: DesktopTransport {
+    private let identity: Pairing
+    private var statusSession: URLSession?
+    private var watchTask: Task<Void,Never>?
+    private var timeout: Task<Void,Never>?
     private var connection: NWConnection?
     private var failure: (() -> Void)?
     private var reading = false
@@ -103,10 +124,70 @@ final class DesktopTCP: DesktopTransport {
     private var writes = 0
     private var started = false
 
+    init(identity:Pairing) {self.identity=identity}
+
     func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void) {
-        guard !started else { return }
-        started = true
-        failure = failed
+        guard !started else {return}
+        started=true
+        failure=failed
+        guard grant.fresh(), grant.matches(identity), identity.secret==nil, identity.pin==nil,
+              var endpoint=identity.request.url, endpoint.scheme=="wss" else {fail();return}
+        endpoint.deleteLastPathComponent()
+        endpoint.appendPathComponent("desktop-status")
+        var request=identity.request
+        request.url=endpoint
+        let settings=URLSessionConfiguration.ephemeral
+        settings.httpCookieStorage=nil
+        settings.urlCredentialStorage=nil
+        settings.urlCache=nil
+        settings.timeoutIntervalForRequest=10
+        let session=URLSession(configuration:settings,delegate:DesktopRedirectPolicy(),delegateQueue:nil)
+        statusSession=session
+        let socket=session.webSocketTask(with:request)
+        socket.maximumMessageSize=2048
+        socket.resume()
+        watchTask=Task { [weak self,identity] in
+            do {
+                func message() async throws -> [String:Any] {
+                    guard case .string(let text)=try await socket.receive(),
+                          let fields=try JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any]
+                    else {throw URLError(.badServerResponse)}
+                    return fields
+                }
+                func send(_ fields:[String:String]) async throws {
+                    let data=try JSONSerialization.data(withJSONObject:fields)
+                    try await socket.send(.string(String(decoding:data,as:UTF8.self)))
+                }
+                try await send(identity.greeting)
+                let challenge=try await message()
+                guard challenge["type"] as? String=="challenge",
+                      let nonce=challenge["nonce"] as? String else {throw URLError(.badServerResponse)}
+                try await send(["type":"proof","signature":try identity.signature(nonce:nonce)])
+                var sequence=0
+                while !Task.isCancelled {
+                    let status=try await message()
+                    guard status["type"] as? String=="desktop",
+                          status["tailnetIPv4"] as? String==grant.peer,
+                          status["sequence"] as? Int==sequence+1,
+                          self?.failure != nil else {throw URLError(.badServerResponse)}
+                    sequence+=1
+                    self?.renewTimeout()
+                    try await socket.send(.string("ack:\(sequence)"))
+                    if sequence==1 {self?.openDesktop(grant,ready:ready)}
+                }
+            } catch {self?.fail()}
+        }
+    }
+
+    private func renewTimeout() {
+        timeout?.cancel()
+        timeout=Task { [weak self] in
+            do {try await Task.sleep(for:.seconds(4))} catch {return}
+            self?.fail()
+        }
+    }
+
+    private func openDesktop(_ grant:DesktopGrant,ready:@escaping ()->Void) {
         Task { [weak self] in
             let target = await Task.detached(priority: .userInitiated) { TailnetRoute.resolve(grant) }.value
             guard let self, failure != nil else { return }
@@ -184,6 +265,12 @@ final class DesktopTCP: DesktopTransport {
 
     func stop() {
         failure = nil
+        watchTask?.cancel()
+        watchTask=nil
+        timeout?.cancel()
+        timeout=nil
+        statusSession?.invalidateAndCancel()
+        statusSession=nil
         connection?.stateUpdateHandler = nil
         connection?.viabilityUpdateHandler = nil
         connection?.forceCancel()

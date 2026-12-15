@@ -163,7 +163,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
                 self.send("data:" + bytes.base64EncodedString())
             }
         case "authenticated" where state == .negotiating:
-            timeout?.cancel()
+            deadline(300,"登录会话已过期，请重新检查 Mac。")
             state = .desktop
             banner.text = nil
         case "resume" where state == .desktop:
@@ -171,7 +171,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
             banner.text = "正在检查 Mac 锁屏状态…"
             resumeHandler?()
         case "unsupported":
-            stop("这次屏幕共享需要其他认证方式。点「远程登录」使用 Screens 5，登录后回来重连。")
+            stop("Mac 屏幕共享未提供兼容的账户认证方式。请检查共享设置和 Mac 用户权限。")
         case "failure":
             stop("屏幕共享认证或连接失败，已断开。")
         case "closed":
@@ -211,6 +211,10 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    func canReturn(after lock: MacLock?,saved:Pairing?) -> Bool {
+        state == .checking && grant.stillLocked(lock,saved:saved)
+    }
+
     func returnToDesktop(_ message: String) {
         guard state == .checking else { return }
         state = .desktop
@@ -220,6 +224,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
 
     func keepReadOnly() {
         guard state == .checking else { return }
+        timeout?.cancel()
         state = .holding
         endEditing(true)
         send("hide")

@@ -18,6 +18,7 @@ final class MacLoginDialog {
     private final LoginCanvas canvas;
     private final TextView status;
     private final DesktopPipe pipe;
+    private DesktopWatch watch;
     private final Events events;
     private final Handler main=new Handler(Looper.getMainLooper());
     private boolean closed,connected,checking,playing;
@@ -81,7 +82,12 @@ final class MacLoginDialog {
         switch(message) {
             case "ready":
                 if(!origin.equals(Pairing.saved(app))){end("配对已变更");return;}
-                pipe.open(origin,peer);break;
+                if(watch!=null){end("请重新确认 Mac 连接。");return;}
+                try {
+                    watch=new DesktopWatch(app,origin,peer,()->{if(!closed)pipe.open(origin,peer);},
+                        ()->end("Mac 登录授权已断开，请确认主机已更新并重新连接。"));
+                } catch(RuntimeException e){end("请重新检查 Mac 配对和主机状态。");}
+                break;
             case "next":pipe.read();break;
             case "authenticated":
                 connected=true;
@@ -95,13 +101,14 @@ final class MacLoginDialog {
                 status.setText("正在检查 Mac 桌面…");
                 events.checkDesktop();break;
             case "closed":end("屏幕共享已结束");break;
-            case "viewerTimeout":end("手机登录页加载超时。请更新 Android System WebView 后再试，或点「其他查看器」。");break;
-            case "unsupported":end("这次屏幕共享需要其他认证方式。点「其他查看器」登录，再回来点「检查并重连」。");break;
+            case "viewerTimeout":end("登录页加载超时，请点「检查并重连」后重试。");break;
+            case "unsupported":end("Mac 屏幕共享未提供兼容的账户认证方式。请检查共享设置与 Mac 用户权限。");break;
             case "failure":end("登录未完成。请确认 Mac 账户和共享权限。");break;
             default:end("登录组件异常");
         }
     }
 
+    boolean matches(String host,String address){return origin.equals(host) && peer.equals(address);}
     boolean checking(){return checking && !closed;}
     void firstFrame(){
         if(!checking())return;
@@ -130,6 +137,7 @@ final class MacLoginDialog {
         if(closed)return;
         closed=true;
         main.removeCallbacksAndMessages(null);
+        if(watch!=null)watch.close();
         pipe.close();
         dialog.dismiss();
         ViewParent parent=canvas.getParent();
