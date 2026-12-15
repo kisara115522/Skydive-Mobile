@@ -1,5 +1,7 @@
 # Mac 主机指南
 
+[English](README.en.md)　·　[简体中文](README.md)
+
 从菜单栏选择要共享的屏幕，管理已配对的手机，再把手机上的声音送给 Mac 上的 Skydive。
 
 [回到项目首页](../README.md) · [首次连接图文教程](../GETTING_STARTED.md) · [锁屏后远程登录](#锁屏后远程登录) · [从源码构建](#从源码构建)
