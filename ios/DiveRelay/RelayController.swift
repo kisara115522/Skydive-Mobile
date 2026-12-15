@@ -111,6 +111,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var awaitingMac = false
     private let fps = label("", 12, .white, .medium)
     private let disconnectButton = button("断开", "xmark")
+    private let operate = button("操控", "cursorarrow")
+    private var controlling = false
+    private var clickAllowed = false
     private let rotate = button("", "rotate.right")
     private let fit = button("全景", "arrow.up.left.and.down.right")
     private let magnify = button("2×", "plus.magnifyingglass")
@@ -468,7 +471,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func buildPlayer() {
         surface.display.videoGravity = .resizeAspect
         stage.backgroundColor = .black
-        for v in [surface, head, tools, talk, meter, tip, notice] as [UIView] { stage.addSubview(v) }
+        for v in [surface, head, tools, talk, meter, tip, operate, notice] as [UIView] { stage.addSubview(v) }
         notice.isHidden = true
         notice.accessibilityIdentifier = "skydive.result"
         notice.textAlignment = .center
@@ -516,6 +519,15 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         talk.addTarget(self, action: #selector(pressDown), for: .touchDown)
         talk.addTarget(self, action: #selector(stopSpeaking), for: [.touchUpInside,.touchUpOutside,.touchCancel,.touchDragExit])
         talk.isExclusiveTouch = true
+        operate.addAction(UIAction { [weak self] _ in
+            guard let self, self.framesReceived, !self.held else { return }
+            guard self.controlling || self.clickAllowed else {
+                self.showNotice("请在 Mac 主机「设置」允许已配对手机点击共享屏幕", color: coral)
+                return
+            }
+            self.setControl(!self.controlling)
+            if self.controlling { self.hideControls() } else { self.showControls() }
+        }, for: .touchUpInside)
         meter.progressTintColor = mint
         meter.trackTintColor = panel
         tip.textAlignment = .center
@@ -574,7 +586,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func enableGestures() {
-        let one = UITapGestureRecognizer(target: self, action: #selector(toggle))
+        let one = UITapGestureRecognizer(target: self, action: #selector(toggle(_:)))
         let twice = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
         twice.numberOfTapsRequired = 2
         one.require(toFail: twice)
@@ -625,6 +637,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             tools.frame = CGRect(x: edge, y: bottom-156, width: w-2*edge, height: 46)
             talk.frame = CGRect(x: edge, y: bottom-94, width: w-2*edge, height: 58)
         }
+        operate.frame = CGRect(x: edge, y: tools.frame.minY-52, width: 116, height: 44)
         tip.frame = CGRect(x: edge, y: bottom-30, width: w-2*edge, height: 32)
         meter.frame = CGRect(x: talk.frame.minX + 14, y: talk.frame.minY - 6, width: talk.frame.width - 28, height: 3)
         tip.isHidden = wide || hiddenHUD
@@ -828,6 +841,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func render(_ f: Feedback) {
+        clickAllowed = f.clicks
+        if controlling && !clickAllowed { setControl(false) }
         let first = !framesReceived && f.frames > 0
         framesReceived = f.frames > 0
         if framesReceived {
@@ -909,6 +924,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         inactive = true
         guard isViewLoaded else { return }
         privacy.isHidden = false
+        setControl(false)
         stopSpeaking()
         // A system microphone permission dialog briefly deactivates the app.
         // Only an already hidden, read-only session may survive that dialog.
@@ -963,6 +979,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         firstFrameTimeout?.cancel()
         firstFrameTimeout = nil
         stage.isHidden = true
+        clickAllowed = false
+        setControl(false)
         noticeWork?.cancel()
         notice.isHidden = true
         skydive.isHidden = true
@@ -1010,6 +1028,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         guard !held, framesReceived else { return }
         hideWork?.cancel()
         hiddenHUD = true
+        operate.isHidden = !controlling
         if wide {
             talk.layer.removeAllAnimations()
             talk.alpha = 1
@@ -1029,6 +1048,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func showControls() {
         guard relay != nil else { return }
         hiddenHUD = false
+        operate.isHidden = false
         head.isHidden = false
         tools.isHidden = false
         tip.isHidden = wide
@@ -1047,8 +1067,21 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
-    @objc private func toggle() {
-        if hiddenHUD { showControls() } else { hideControls() }
+    private func setControl(_ enabled: Bool) {
+        controlling = enabled
+        operate.configuration?.title = enabled ? "退出操控" : "操控"
+        operate.configuration?.baseBackgroundColor = enabled ? mint : panel
+        operate.configuration?.baseForegroundColor = enabled ? .black : .white
+        operate.isHidden = hiddenHUD && !enabled
+    }
+
+    @objc private func toggle(_ tap: UITapGestureRecognizer) {
+        guard framesReceived, !inactive, !held else { return }
+        let p = tap.location(in: surface)
+        let r = picture
+        if controlling && clickAllowed && r.contains(p) {
+            relay?.click(x: (p.x-r.minX)/r.width, y: (p.y-r.minY)/r.height)
+        } else if hiddenHUD { showControls() } else { hideControls() }
     }
 
     private var picture: CGRect { AVMakeRect(aspectRatio: size, insideRect: surface.bounds) }
