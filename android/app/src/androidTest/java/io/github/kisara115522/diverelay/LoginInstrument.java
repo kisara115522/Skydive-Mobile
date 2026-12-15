@@ -14,7 +14,8 @@ public final class LoginInstrument extends Instrumentation {
     private final LinkedBlockingQueue<String> replies=new LinkedBlockingQueue<>();
     private LoginCanvas canvas;
     private MainActivity app;
-    @Override public void onCreate(Bundle b){super.onCreate(b);start();}
+    private boolean player;
+    @Override public void onCreate(Bundle b){super.onCreate(b);player=b!=null && "true".equals(b.getString("player"));start();}
     private void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     private void send(String raw){runOnMainSync(()->canvas.deliver(raw));}
     private void send(byte[] bytes){send("data:"+Base64.encodeToString(bytes,Base64.NO_WRAP));}
@@ -124,12 +125,49 @@ public final class LoginInstrument extends Instrumentation {
         check("closed".equals(read()),"explicit close");
         dispose();
     }
+    private void awaitUi(java.util.function.BooleanSupplier done,String message) throws Exception {
+        for(int n=0;n<100;n++){
+            boolean[] passed={false};
+            runOnMainSync(()->passed[0]=done.getAsBoolean());
+            if(passed[0])return;
+            Thread.sleep(100);
+        }
+        throw new AssertionError(message);
+    }
+    // Test-only loopback fixture, in a disposable emulator with no user pairing.
+    private void verifyPlayer() throws Exception {
+        check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"),"emulator only");
+        check(Pairing.saved(app).isEmpty(),"use a fresh emulator without a saved host");
+        String code="/#"+"x".repeat(32);
+        android.view.View landing=app.landing;
+        runOnMainSync(()->app.connect("http://127.0.0.1:18862"+code));
+        awaitUi(()->!app.connecting && app.link==null,"offline timeout");
+        check(app.landing==landing && landing.isShown() && !app.live,"offline player flash");
+        runOnMainSync(()->app.connect("http://127.0.0.1:18861"+code));
+        awaitUi(()->app.live && app.talk.isEnabled(),"no decoded frame");
+        runOnMainSync(()->app.rotate.performClick());
+        awaitUi(()->app.floating && !app.chrome && app.talk.isShown() && !app.top.isShown()
+            && !app.bottom.isShown() && app.talk.getWidth()>0,"landscape controls");
+        check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"horizontal center");
+        check(Math.abs(app.talk.getY()+app.talk.getHeight()/2f-app.root.getHeight()/2f)<3,"vertical center");
+        runOnMainSync(()->{app.bars(true,false);app.bars(false,false);});
+        awaitUi(()->app.talk.isShown() && !app.chrome,"talk hidden with HUD");
+        runOnMainSync(()->app.disconnect("test"));
+        awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"portrait after disconnect");
+        runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
+    }
     @Override public void onStart(){
         Bundle result=new Bundle();
         try {
             Intent start=new Intent(getTargetContext(),MainActivity.class);
             start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             app=(MainActivity)startActivitySync(start);
+            if(player){
+                verifyPlayer();
+                result.putString("player","PASS offline, first frame, landscape talk, portrait home");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
             verify();
             result.putString("login","PASS offline page, ARD-only, explicit consent, simulated desktop, display handoff, teardown");
             finish(Activity.RESULT_OK,result);
