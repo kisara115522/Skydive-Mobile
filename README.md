@@ -14,6 +14,50 @@
 
 [首次安装与权限图解](GETTING_STARTED.md)　·　[Mac 主机指南](mac/README.md)　·　[版本说明与校验值](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.1)
 
+## 让你的agent安装
+
+在 Mac 上使用具备本机操作权限的智能助手。展开下方提示词，点击代码块右上角的复制按钮，将完整内容发送给你的 Agent。
+
+<details>
+<summary><strong>复制安装提示词 · Mac + Android</strong></summary>
+
+```text
+请直接在这台 Mac 和我的 Android 手机上安装并检查 Skydive Mobile。
+   请执行安装，持续到两端都通过检查，或出现需要我本人处理的系统提示。
+   遇到需要我操作的步骤，请告诉我设备、按钮和下一步，完成后继续。
+1. 确认 Mac 使用 Apple 芯片且运行 macOS 14 或更高版本，手机运行 Android 10 或更高版本。
+   检查已有安装、运行中的共享会话和可用空间。
+   iOS 为 Coming soon。
+2. 仅从以下地址获取同一正式版本的 Mac arm64 PKG 和 Android APK。
+https://github.com/kisara115522/Skydive-Mobile/releases/latest
+   对照 Release 公布的 SHA-256 核验两个文件，检查 APK 签名及安装包来源。
+   校验失败时停止安装并说明原因。
+3. 在 Mac 上运行 PKG，默认保留 Skydive Mobile Mic 组件。
+   需要管理员授权时请我在系统弹窗中完成。
+   若系统要求重开应用，重新打开主机后继续检查。
+   安装完成后直接打开“应用程序”中的 Skydive Mobile，确认菜单栏图标、主机版本和虚拟麦克风状态。
+   已有安装优先覆盖，保留配对和设置。
+   中断共享、卸载或清除数据前请先征得我的同意。
+4. 检查 ADB 和手机连接。
+   缺少 ADB 时安装 Android SDK Platform-Tools。
+   若手机未连接、离线或未授权，请提醒我使用支持数据传输的 USB 线连接并解锁手机，按需开启 USB 调试，核对并允许这台 Mac。
+   等待连接后复查。
+   多台设备在线时请我指定目标，排除模拟器。
+5. 使用 adb -s <已确认的设备> install -r <已校验的APK路径> 安装。
+   签名冲突时保留旧应用并说明选项。
+   确认包名 io.github.kisara115522.diverelay、版本和启动状态。
+   若我选择手动安装，请将已核验的 APK 传到手机，指引我安装并复查。
+6. 分项核对录屏、本地网络、手机麦克风、Mac 辅助功能、虚拟麦克风及输入输出设置。
+   外出访问再检查两端 Tailscale、MagicDNS 和 HTTPS，锁屏登录再检查系统屏幕共享。
+   保留现有网络和音频配置。
+   区分已授权、待授权和无法在当前环境验证的项目。
+   只检查授权状态，不代我批准权限、不输入密码、不公开配对码。
+7. 汇报两端版本、已完成项和待授权项。
+   最后请明确提醒我打开 Mac「新手引导」和 Android「图文教程」，按应用引导亲自完成所需权限，执行「启动主机 → 添加手机 → 扫描配对码」，确认桌面画面并完成仅测音检查。
+```
+
+</details>
+
 ## 产品演示
 
 <p align="center">
