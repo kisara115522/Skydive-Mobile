@@ -1,73 +1,96 @@
-# Skydive Mobile
+<p align="center">
+  <a href="#产品演示"><picture><source media="(max-width: 700px)" srcset="assets/readme/hero-zh-mobile.webp"><img src="assets/readme/hero-zh.webp" width="100%" alt="Skydive Mobile · 在 Android 上掌控 Mac 桌面，轻点操控，按住说话。"></picture></a>
+</p>
 
-**Skydive Mobile 是为 OpenAI [Skydive](https://learn.chatgpt.com/docs/features/skydive) 独立开发的移动伴侣，支持在 Android 手机上实时查看 Mac 桌面、远程单击与按住说话。**
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong> &nbsp; | &nbsp; <a href="#产品演示">产品演示</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.md">图文教程</a> &nbsp;·&nbsp; <a href="#让你的agent安装">Agent 安装</a> &nbsp;·&nbsp; <a href="#从源码构建">从源码构建</a>
+</p>
 
-[English](README.md)　·　**简体中文**　·　[v0.4.3](RELEASE_NOTES.zh-CN.md)　·　[MIT 开源许可](LICENSE)
+<p align="center">
+  <strong>Skydive Mobile</strong> 是为 OpenAI <a href="https://learn.chatgpt.com/docs/features/skydive">Skydive</a> 独立开发的开源 Android 应用，支持远程操控 Mac 桌面与语音对话。
+</p>
 
 ## 获取应用
 
-请安装同一版本的 Mac 主机和 Android 客户端，或从源码构建两端应用。
+下载 [v0.4.3](RELEASE_NOTES.zh-CN.md) 的 Mac 主机（Apple 芯片）与 Android 客户端，或[从源码构建两端应用](#从源码构建)。
 
-| 平台 | 从源码构建 | 下载安装包 |
-| --- | --- | --- |
-| macOS 14+ · Apple 芯片 | [构建 Mac 主机](#从源码构建) | [下载 Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) |
-| Android 10+ | [构建 Android 客户端](#从源码构建) | [下载 Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) |
-| iOS | — | **Coming soon** |
+<p align="center">
+  <a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg"><picture><source media="(max-width: 700px)" srcset="assets/readme/mac-zh-mobile.webp"><img src="assets/readme/mac-zh.webp" width="48%" alt="下载 Mac 主机 · Apple 芯片 · macOS 14+ · PKG"></picture></a>&nbsp;&nbsp;<a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk"><picture><source media="(max-width: 700px)" srcset="assets/readme/android-zh-mobile.webp"><img src="assets/readme/android-zh.webp" width="48%" alt="下载 Android 客户端 · Android 10+ · APK"></picture></a>
+</p>
 
-[首次安装与权限图解](GETTING_STARTED.md)　·　[Mac 主机指南](mac/README.zh-CN.md)　·　[版本说明与校验值](RELEASE_NOTES.zh-CN.md#验证下载文件)
+<p align="center">
+  <a href="RELEASE_NOTES.zh-CN.md#验证下载文件">验证下载文件</a> &nbsp;·&nbsp; <a href="LICENSE">MIT 开源许可</a> &nbsp;·&nbsp; iOS <strong>Coming soon</strong>
+</p>
+
+## 产品演示
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.mp4"><picture><source media="(max-width: 700px)" srcset="assets/readme/tour-zh-mobile.webp"><img src="assets/readme/tour-zh.webp" width="100%" alt="操作演示 · 扫码配对、轻点操控、按住说话、原位重连。点击打开有声视频。"></picture></a>
+</p>
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.mp4"><strong>下载有声演示</strong></a> &nbsp;·&nbsp; 24 秒 &nbsp;·&nbsp; MP4
+</p>
+
+<details>
+<summary>在本页观看 v0.4.1 原版演示（静音）</summary>
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.gif" width="288" alt="Skydive Mobile 配对、横屏、操控、语音和重新连接演示">
+</p>
+
+</details>
 
 ## 让你的agent安装
 
-将下面的提示词复制给能操作这台 Mac 的 Agent。[查看完整安装流程](install/zh.md)
+将以下提示词发送给可操作这台 Mac 的智能助手。[查看完整安装与检查流程](install/zh.md)
 
 ```text
 请读取以下指南，在我的 Mac 和 Android 手机上安装并验证 Skydive Mobile。
 https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/install/zh.md
 ```
 
-**切换语言**　默认跟随系统语言。Mac 点击主机面板顶部的地球图标，Android 点击首页底部「语言」，即可切换界面、教程和登录页。两端可独立设置。
+## 首次连接
 
-## 产品演示
+1. **打开 Mac 主机。** 在「应用程序」中打开 Skydive Mobile，按引导允许屏幕录制。若 macOS 提示退出并重新打开，按提示重开应用。点击菜单栏双箭头可随时打开主机面板。
+2. **选择共享屏幕。** 两端接入同一 Wi-Fi，在 Mac 选择「同一网络」和运行 Skydive 的显示器，将手机声音设为「仅测音」，点击「启动主机 → 添加手机」。如需通过移动网络访问，请在配对前[配置 Tailscale](GETTING_STARTED.md#在外面使用)。
+3. **扫描 Mac 上的配对码。** 在 Android 上点击「扫描配对码」，核对 Mac 地址后点击「连接」。每个配对码限用一次，5 分钟内有效。下次点击「连接 Mac」即可访问。
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.gif" width="288" alt="Android 连接 Mac、横屏操控、按住说话与断线重连的 24 秒演示">
-  <br>
-  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.mp4"><strong>下载有声演示 · 24 秒 · MP4</strong></a>
+  <img src="shared/guide/add.png" width="37%" alt="Mac 主机上的添加手机按钮">
+  <img src="shared/guide/pair.png" width="37%" alt="Mac 配对码示例">
+  <img src="assets/android.png" width="20%" alt="Android 首页上的扫描配对码按钮">
 </p>
+
+两端默认跟随系统语言。点击 Mac 主机面板顶部的地球图标或 Android 首页底部的「语言」，可分别切换简体中文和英文。
+
+[首次安装与权限图解](GETTING_STARTED.md) · [Mac 主机指南](mac/README.zh-CN.md) · [常见问题](GETTING_STARTED.md#常见问题)
 
 ## 移动工作空间
 
-**实时桌面**　竖屏呈现完整画面，横屏自动收起工具栏。双击或双指缩放，拖动浏览局部细节。Mac 可选择共享显示器及画质。
-
-**双向交互**　手机底部常驻语音按钮，按住传输语音，松开即停止送音。需要直接操作时，在主机授权后切换至「操控」，即可单击桌面目标。
-
-**私网连接**　同一 Wi-Fi 下可直接配对。外出时，通过 Tailscale 在 Android 与 Mac 之间建立端到端加密连接。短时网络中断后保留最后一帧，支持原位重连。
-
-## 首次连接
-
-1. 在 Mac 安装 PKG，打开「应用程序 → Skydive Mobile」。通过新手引导允许屏幕录制。若 macOS 提示「退出并重新打开」，重开应用即可继续。菜单栏双箭头可随时打开主机面板。
-2. 在 Android 安装 APK。两端接入同一 Wi-Fi，在 Mac 选择「同一网络」、共享屏幕和「仅测音」，点击「启动主机 → 添加手机」。
-3. 在手机选择「扫描配对码」，核对 Mac 地址后连接。每个配对码仅限使用一次，5 分钟内有效。完成配对后可通过「连接 Mac」直接访问。
-
-<p align="center"><img src="shared/guide/add.png" height="380" alt="在 Mac 主机上添加手机">　<img src="assets/android.png" height="380" alt="Android 配对首页及图文教程入口"></p>
+- **查看桌面。** 横屏时工具栏自动收起。双击或双指缩放，拖动查看细节，点击「全景」恢复完整画面。
+- **轻点操控。** 在 Mac 上授予辅助功能权限，在主机设置中打开「允许已配对手机点击共享屏幕」。在手机上选择「操控」，轻点目标即可单击，选择「退出操控」可返回观看模式。
+- **原位重连。** 网络中断时，手机停止传输语音并保留最后一帧。点击「重新连接」即可在当前页面恢复观看，点击「返回首页」退出。
 
 ## Skydive 语音控制
 
-安装时保留 **Skydive Mobile Mic** 组件。先在竖屏下按住「按住测音」，观察电平变化。停止主机，选择「手机麦克风」后再次启动。点击「将 Mac 声音输入切换到手机」，确认 Skydive 的输入设备为 Skydive Mobile Mic，输出保留扬声器或耳机。打开辅助功能权限，在主机设置中允许手机发送语音快捷键。
+安装 Mac 端时保留 **Skydive Mobile Mic** 组件。在竖屏下长按「按住测音」，确认电平随声音变化。停止 Mac 主机，选择「手机麦克风」并重新启动主机。点击「将 Mac 声音输入切换到手机」，确认 Skydive 使用 **Skydive Mobile Mic**，输出保留扬声器或耳机。
+
+为 Skydive Mobile 开启辅助功能权限，在主机设置中打开「允许已配对手机打开 Skydive 和发送语音快捷键」。首次使用前，请核对 Mac 上的快捷键。
 
 | 手机操作 | Mac 端行为 |
 | --- | --- |
-| 开始监听 | 发送一次 Option + 空格 |
-| 按住说话 | 将语音传入虚拟麦克风，松开停止传输 |
-| 结束监听 | 发送一次 Shift + Command + 句号 |
+| Skydive → 开始监听 | 发送一次 <kbd>Option</kbd> + <kbd>空格</kbd> |
+| 按住说话 | 按住时传输语音，松开后手机静音 |
+| Skydive → 结束监听 | 发送一次 <kbd>Shift</kbd> + <kbd>Command</kbd> + <kbd>.</kbd> |
 
-请核对 Mac 上的全局快捷键绑定。发送后以 Skydive 面板显示的监听状态为准，结束监听后再恢复原麦克风。
+在 Skydive 面板确认监听已结束后，再恢复原麦克风。[查看语音设置图解](GETTING_STARTED.md#让-skydive-听见你)
 
 ## 远程访问
 
-外出前，在 Mac 与 Android 上登录同一 [Tailscale](https://tailscale.com/download) 账号，启用 MagicDNS 和 HTTPS，选择「外出 · Tailscale」完成配对，并保持 Mac 唤醒。
+**外出连接。** 在 Mac 和 Android 上登录同一 [Tailscale](https://tailscale.com/download) 账号，启用 MagicDNS 和 HTTPS，选择「外出 · Tailscale」配对，即可通过端到端加密连接访问桌面。使用期间请保持 Mac 唤醒。
 
-如需登录已锁定的 Mac，可在受信任的网络内为本人账户单独启用[系统屏幕共享](mac/README.zh-CN.md#锁屏后远程登录)。解锁后自动切回高清。观看期间请保持连接，断开或切到后台可能使 Mac 重新锁屏。撤销配对会结束串流和内置登录授权，外部查看器需要单独断开。
+**锁屏登录。** 在受信任的网络内为本人账户[配置系统屏幕共享](mac/README.zh-CN.md#锁屏后远程登录)，在手机上选择「在 App 内登录 Mac」。解锁后自动恢复高清画面。观看期间请保持连接，断开或切到后台可能使 Mac 重新锁屏。撤销配对会结束串流和内置登录会话，外部查看器需单独断开。
 
 ## 从源码构建
 
@@ -80,7 +103,7 @@ cd Skydive-Mobile
 (cd android && ./gradlew :app:assembleDebug)
 ```
 
-Mac 安装包路径显示在构建日志末尾的 `Package` 行。Android 调试包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。调试包与发布包使用不同签名，切换版本前请确认能够重新配对。
+Mac 安装包路径显示在构建日志末尾的 `Package` 行。Android 调试包位于 `android/app/build/outputs/apk/debug/app-debug.apk`。调试包与发布包使用不同签名，切换时需重新安装并配对。
 
 ## 开源许可
 
