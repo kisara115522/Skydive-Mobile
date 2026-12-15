@@ -511,7 +511,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
 
     private func attachMenu(to connection: Relay) {
         let icons: [SkydiveAction: String] = [
-            .open: "macwindow.badge.plus", .listen: "mic", .end: "mic.slash"
+            .open: "macwindow.badge.plus", .listen: "mic", .end: "mic.slash", .shortcut: "keyboard"
         ]
         skydive.menu = UIMenu(children: SkydiveAction.allCases.map { action in
             UIAction(title: action.title, image: UIImage(systemName: icons[action] ?? "macwindow")) {

@@ -12,13 +12,14 @@ enum AudioMode: String {
 }
 
 enum SkydiveAction: String, CaseIterable {
-    case open, listen, end
+    case open, listen, end, shortcut
 
     var title: String {
         switch self {
         case .open: return "打开 Skydive"
         case .listen: return "开始监听"
         case .end: return "结束监听"
+        case .shortcut: return "⌥ 空格"
         }
     }
 }

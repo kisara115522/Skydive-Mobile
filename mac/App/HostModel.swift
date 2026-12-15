@@ -270,7 +270,7 @@ final class HostModel: ObservableObject {
             respond((false,"Mac 未允许操作，或画面还未就绪。"));return
         }
         guard !commandBusy else {respond((false,"请等待上一项操作结束。"));return}
-        if action=="listen" {
+        if action=="listen" || action=="shortcut" {
             guard mode=="mobile" else {
                 respond((false,"请停止 Mac 主机，在「手机声音」选择「手机麦克风」后重新启动主机。"));return
             }
@@ -285,6 +285,7 @@ final class HostModel: ObservableObject {
             if request != nil && (startingID != id || !online || active != device || !allowActions) {return}
             switch action {
             case "open": respond(await Sky.launch())
+            case "shortcut": respond(Sky.optionSpace())
             case "listen","end":
                 if action=="listen", !Sky.panelVisible {
                     let result=await Sky.launch()

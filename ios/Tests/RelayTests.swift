@@ -476,7 +476,7 @@ final class RelayTests: XCTestCase {
         }
         XCTAssertFalse(stage.isHidden)
         XCTAssertFalse(remote.isHidden)
-        XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听"])
+        XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听", "⌥ 空格"])
         XCTAssertEqual(surface.display.videoGravity, .resizeAspect)
         XCTAssertEqual(surface.display.sampleBufferRenderer.status, .rendering)
         let before = stage.bounds.size

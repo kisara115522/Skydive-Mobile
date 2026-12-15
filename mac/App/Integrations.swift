@@ -170,6 +170,22 @@ enum Sky {
         return results
     }
 
+    // Only the user's explicit shortcut command may post this fixed chord.
+    static func optionSpace() -> (Bool,String) {
+        guard running != nil else {return (false,"请先在 Mac 启动 Skydive。")}
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
+            return (false,"请在 Mac 为 Skydive Mobile 开启辅助功能。")
+        }
+        guard let down=CGEvent(keyboardEventSource:nil,virtualKey:49,keyDown:true),
+              let up=CGEvent(keyboardEventSource:nil,virtualKey:49,keyDown:false)
+              else {return (false,"无法发送快捷键。")}
+        down.flags = .maskAlternate
+        up.flags = .maskAlternate
+        down.post(tap:.cghidEventTap)
+        up.post(tap:.cghidEventTap)
+        return (true,"已发送 ⌥ 空格，请查看 Skydive 状态。")
+    }
+
     static func voice(start:Bool) async -> (Bool,String) {
         guard AXIsProcessTrusted() else { return (false,"请先在 Mac 为 Skydive Mobile 开启辅助功能。") }
         guard let app=running,hasWindow(app.processIdentifier) else { return (false,"请先打开 Skydive 窗口。") }

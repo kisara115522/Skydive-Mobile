@@ -64,7 +64,7 @@ class Session:
             self.send(type="gate",press=0)
         elif kind == "skydive" and self.skydive and self.video.frames:
             action = m.get("action")
-            if action not in ("open", "listen", "end"):
+            if action not in ("open", "listen", "end", "shortcut"):
                 return
             now = time.monotonic()
             if not self.voice.fresh(beacon) or beacon <= self.last_action_beacon or now-self.last_action < .65:

@@ -49,7 +49,7 @@ class TestSession(SocketSession):
             super().receive(raw)
             return
         action = message.get("action")
-        if action not in {"open", "listen", "end"} or not self.voice.fresh(message.get("beacon")):
+        if action not in {"open", "listen", "end", "shortcut"} or not self.voice.fresh(message.get("beacon")):
             self.send(type="skydive", action=action, ok=False, message="stale")
             return
         print("simulated:", action, flush=True)

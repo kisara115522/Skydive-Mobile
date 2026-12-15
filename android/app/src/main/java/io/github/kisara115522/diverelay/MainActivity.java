@@ -429,8 +429,8 @@ public final class MainActivity extends Activity {
             release();
             ui.removeCallbacks(hide);
             new android.app.AlertDialog.Builder(this).setTitle("Skydive")
-                .setItems(new String[]{"打开 Skydive","开始监听","结束监听"},(dialog,index)->{
-                    if(current==link)current.skydive(new String[]{"open","listen","end"}[index]);
+                .setItems(new String[]{"打开 Skydive","开始监听","结束监听","⌥ 空格"},(dialog,index)->{
+                    if(current==link)current.skydive(new String[]{"open","listen","end","shortcut"}[index]);
                 }).setOnDismissListener(d->{if(live)bars(true);}).show();
         });
         status.setGravity(Gravity.CENTER_VERTICAL);
