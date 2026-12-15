@@ -468,12 +468,19 @@ final class RelayTests: XCTestCase {
         let stage = try XCTUnwrap(surface.superview)
         let remote = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Skydive 操作" })
         XCTAssertTrue(remote.isHidden)
+        let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertEqual(controller.supportedInterfaceOrientations, .portrait)
         controller.connect(pairing)
+        XCTAssertFalse(home.isHidden, "Keep home on top until a frame is ready")
+        XCTAssertFalse(controller.prefersStatusBarHidden)
+        XCTAssertTrue(views.compactMap { $0 as? UIButton }.contains { !$0.isHidden && $0.configuration?.title == "取消连接" })
         defer { controller.disconnect("测试已结束") }
         for _ in 0..<50 {
-            if !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
+            if home.isHidden && !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
             try await Task.sleep(for: .milliseconds(100))
         }
+        XCTAssertTrue(home.isHidden)
+        XCTAssertTrue(controller.supportedInterfaceOrientations.contains(.landscapeRight))
         XCTAssertFalse(stage.isHidden)
         XCTAssertFalse(remote.isHidden)
         XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听", "⌥ 空格"])
@@ -502,6 +509,8 @@ final class RelayTests: XCTestCase {
         XCTAssertFalse(stage.isHidden)
         XCTAssertEqual(freshSurface.display.sampleBufferRenderer.status, .rendering)
         disconnect.sendActions(for: .touchUpInside)
+        XCTAssertFalse(home.isHidden)
+        XCTAssertEqual(controller.supportedInterfaceOrientations, .portrait)
         XCTAssertTrue(stage.isHidden)
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         let buttons = collect(root).compactMap { $0 as? UIButton }

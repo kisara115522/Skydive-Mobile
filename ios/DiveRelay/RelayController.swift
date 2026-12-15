@@ -134,15 +134,26 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var lastSent: Double = 0
     private var size = CGSize(width: 16, height: 10)
     private var framesReceived = false
+    private var firstFrameTimeout: DispatchWorkItem?
 
-    override var prefersStatusBarHidden: Bool { relay != nil }
-    override var prefersHomeIndicatorAutoHidden: Bool { relay != nil && hiddenHUD }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        framesReceived || desktop != nil ? .allButUpsideDown : .portrait
+    }
+    private func updateOrientation() {
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if supportedInterfaceOrientations == .portrait {
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        }
+    }
+
+    override var prefersStatusBarHidden: Bool { framesReceived }
+    override var prefersHomeIndicatorAutoHidden: Bool { framesReceived && hiddenHUD }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        view.addSubview(home)
         view.addSubview(stage)
+        view.addSubview(home)
         view.addSubview(privacy)
         privacy.backgroundColor = .black
         privacy.isHidden = true
@@ -258,13 +269,15 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             info.text = "请解锁手机后再试。"
             hasSavedHost = false
         }
-        let retrying = retryTicket != nil
+        let pending = relay != nil && !framesReceived
+        let retrying = retryTicket != nil || pending
+        cancelRetry.configuration?.title = pending ? "取消连接" : "取消重连"
         if !hasSavedHost || retrying { expanded = false }
         more.isHidden = !hasSavedHost || retrying
         more.configuration?.image = UIImage(systemName: expanded ? "xmark" : "ellipsis")
         more.accessibilityLabel = expanded ? "收起选项" : "更多选项"
         heading.text = macLock == nil ? "连接你的 Mac" : "Mac 已锁屏"
-        loginHelp.isHidden = !hasSavedHost
+        loginHelp.isHidden = !hasSavedHost || pending
         loginHelp.configuration?.title = macLock?.sharing == false ? "查看屏幕共享设置" : "远程登录"
         exitLock.isHidden = macLock == nil
         savedHost.isHidden = !hasSavedHost
@@ -272,7 +285,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         connectSaved.isHidden = !hasSavedHost || retrying
         forget.isHidden = !expanded
         cancelRetry.isHidden = !retrying
-        scan.isHidden = hasSavedHost && !expanded
+        scan.isHidden = pending || (hasSavedHost && !expanded)
         alternatives.isHidden = scan.isHidden
         scan.configuration?.title = hasSavedHost ? "扫码更换 Mac" : "扫码配对"
         scan.configuration?.baseBackgroundColor = hasSavedHost ? panel : mint
@@ -335,6 +348,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         loginReturn = LoginReturn()
         let viewer = DesktopViewer(grant: grant, transport: DesktopTCP())
         desktop = viewer
+        updateOrientation()
         viewer.frame = view.bounds
         viewer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.insertSubview(viewer, belowSubview: privacy)
@@ -373,7 +387,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         desktop?.stop("会话已关闭。", notify: false)
         desktop = nil
         desktopGrant = nil
-        if relay == nil { home.isHidden = false }
+        if relay == nil { home.isHidden = false; updateOrientation() }
     }
 
     private var currentScreen: SavedScreen? {
@@ -738,9 +752,15 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.feedback = { [weak self, weak connection] f in
             guard let self, let connection, self.relay === connection else { return }
-            if let desktop = self.desktop, desktop.state == .checking {
+            if !self.framesReceived {
                 guard f.frames > 0, self.surface.display.sampleBufferRenderer.status == .rendering else { return }
                 if #available(iOS 17.4, *), !self.surface.display.isReadyForDisplay { return }
+                self.firstFrameTimeout?.cancel()
+                self.firstFrameTimeout = nil
+                self.home.isHidden = true
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+            if let desktop = self.desktop, desktop.state == .checking {
                 self.checkTimeout?.cancel()
                 self.checkTimeout = nil
                 desktop.keepReadOnly()
@@ -779,14 +799,25 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         badge.text = "连接中"
         fps.text = ""
         tip.text = "等待 Mac 画面"
-        home.isHidden = true
+        // Decode underneath the opaque home screen, with the rendering layer mounted.
         stage.isHidden = false
-        view.setNeedsLayout()
         talk.isEnabled = false
         talk.isHidden = true
-        showControls()
-        UIApplication.shared.isIdleTimerDisabled = true
-        setNeedsStatusBarAppearanceUpdate()
+        if desktop == nil {
+            info.text = "正在连接 Mac，等待画面…"
+            refreshHost()
+            let timeout = DispatchWorkItem { [weak self, weak connection] in
+                guard let self, let connection, self.relay === connection, !self.framesReceived else { return }
+                let message = "未收到画面，请检查 Mac 录屏权限和网络。"
+                if self.allowReconnect {
+                    self.clearPlayer(message)
+                    self.retry(message)
+                } else { self.disconnect(message) }
+            }
+            firstFrameTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
+        }
+        view.setNeedsLayout()
         connection.open(pairing)
     }
 
@@ -801,7 +832,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         if mode != f.mode || first {
             mode = f.mode
             updateTalk()
-            if first { showControls() }
+            if first {
+                updateOrientation()
+                setNeedsStatusBarAppearanceUpdate()
+                if wide { hideControls() } else { showControls() }
+            }
         }
         badge.text = held ? (mode == .meter ? "测音中" : "发送中") :
             (mode == .off ? "仅观看" : mode == .meter ? "仅测音" : "手机麦克风")
@@ -912,6 +947,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         connection.close()
         cropWork?.cancel()
         hideWork?.cancel()
+        firstFrameTimeout?.cancel()
+        firstFrameTimeout = nil
         stage.isHidden = true
         noticeWork?.cancel()
         notice.isHidden = true
@@ -932,6 +969,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         magnify.configuration?.title = "2×"
         mode = .off
         framesReceived = false
+        hiddenHUD = false
+        updateOrientation()
         if saveFailed { info.text = "此次配对未保存。请再次扫描 Mac 上的二维码。" }
         view.setNeedsLayout()
         UIApplication.shared.isIdleTimerDisabled = false
