@@ -1,6 +1,6 @@
 # From installation to your first conversation
 
-[English](GETTING_STARTED.en.md) · [Chinese](GETTING_STARTED.md) · [Home](ENGLISH.md) · [Mac host guide](mac/README.en.md) · [Release notes](RELEASE_NOTES.en.md)
+**English** · [简体中文](GETTING_STARTED.md) · [Home](README.md) · [Mac host guide](mac/README.md) · [Release notes](RELEASE_NOTES.en.md)
 
 Finish steps 1–3 to see your Mac on Android. Continue through steps 4–5 to talk to Skydive. For access over cellular, choose [Tailscale](#away-from-home) before you pair.
 
@@ -67,7 +67,7 @@ Scanning uses Google Play services. The two smaller buttons below the scan butto
 
 Each code works once and expires after five minutes. For a fresh one, select **Add Phone** again. Keep pairing links and screenshots private.
 
-**When you see your desktop, you're connected.** Next time, tap **Connect Mac** on the Android home screen. You can pair multiple phones and use one at a time. To switch phones, tap **Disconnect** on the current one first.
+**The desktop appears once pairing is complete.** Next time, tap **Connect Mac** on the Android home screen. You can pair multiple phones and use one at a time. To switch phones, tap **Disconnect** on the current one first.
 
 ## Voice setup
 
@@ -109,12 +109,12 @@ Rotate your phone or use the rotation button. In landscape, the toolbars tuck aw
 
 1. Keep the Mac awake and the host running. Turn off Wi-Fi on Android and test **Connect Mac** over cellular.
 2. To sign in after the Mac locks, open **Remote Login**, the third tab on the Mac. Select **Open Sharing Settings** on the left. In **General → Sharing**, turn on [Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac). Choose **Only these users** and add your Mac account. Limit access to trusted networks.
-3. When the Mac is locked, tap **Connect Mac**, then **Sign In to Mac** on Android. Verify the hostname, sign in with the Mac account that runs Skydive and choose the current desktop. If the lock screen appears, unlock it and tap **Resume HD**.
-4. If the Mac asks for another sign-in method, use [another viewer](mac/README.en.md#use-another-viewer) and return to **Check and Reconnect**.
+3. When the Mac is locked, tap **Connect Mac**, then **Sign In to Mac** on Android. Verify the hostname, sign in with the Mac account that runs Skydive and choose the current desktop. If a lock screen appears, finish signing in there. HD resumes automatically after unlock. You can also tap **Resume HD**.
+4. If the Mac asks for another sign-in method, use [another viewer](mac/README.md#use-another-viewer) and return to **Check & Reconnect**.
 
 <p align="center"><img src="assets/en/remote.png" width="410" alt="Remote Login tab on the Mac with Open Sharing Settings and Check Again"></p>
 
-**When you finish**, end listening first. Disconnect the phone and close any separate Screen Sharing session in its viewer. Revoking a phone in Skydive Mobile controls the desktop stream only.
+**Stay connected while viewing.** Disconnecting or switching apps may lock the Mac again. End listening before disconnecting. Revoking a phone ends its stream and in-app authorization. Close external viewer sessions separately.
 
 ## Reconnect after a drop
 
@@ -138,4 +138,4 @@ Switching to another app stops the stream. Returning from a live session prompts
 | Skydive can't hear you | Check **Phone Mic**, the Mac input, the Skydive input and the listening indicator, in that order. |
 | The listening state stays the same | Check that Skydive is running, grant Skydive Mobile Accessibility access and verify both global shortcuts on the Mac. |
 
-[Home](ENGLISH.md) · [Mac host guide](mac/README.en.md) · [Downloads and checksums](RELEASE_NOTES.en.md)
+[Home](README.md) · [Mac host guide](mac/README.md) · [Downloads and checksums](RELEASE_NOTES.en.md)

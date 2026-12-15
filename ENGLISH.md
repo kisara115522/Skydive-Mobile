@@ -1,22 +1,24 @@
 # Skydive Mobile
 
-**Skydive Mobile is an independent companion for OpenAI’s [Skydive](https://learn.chatgpt.com/docs/features/skydive), bringing live Mac desktop viewing, remote clicks and push-to-talk audio to Android.**
+Skydive Mobile is an independent Android companion for OpenAI’s [Skydive](https://learn.chatgpt.com/docs/features/skydive) that lets you view your Mac desktop, click on-screen controls and hold to talk.
 
-[English](ENGLISH.md) · [Chinese](README.md) · [v0.4.3](RELEASE_NOTES.en.md) · [MIT License](LICENSE)
+**English** · [简体中文](README.zh-CN.md) · [v0.4.3](RELEASE_NOTES.en.md) · [MIT License](LICENSE)
 
 ## Get the apps
 
+Install the Mac host and Android app from the same release, or build both from source.
+
 | Platform | Build from source | Download |
 | --- | --- | --- |
-| Apple silicon · macOS 14+ | [Build the Mac host](#build-from-source) | [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) |
-| Android 10+ | [Build the Android client](#build-from-source) | [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) |
+| Apple silicon Mac · macOS 14+ | [Build the Mac host](#build-from-source) | [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) |
+| Android 10+ | [Build the Android app](#build-from-source) | [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) |
 | iOS | — | **Coming soon** |
 
-[Illustrated setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.en.md) · [Release notes and checksums](RELEASE_NOTES.en.md)
+[Illustrated setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.md) · [Release notes and checksums](RELEASE_NOTES.en.md#verify-your-download)
 
 ## Let your agent install Skydive Mobile
 
-Copy this prompt to an agent with access to your Mac. [View the full installation guide](install/en.md)
+Copy this prompt to an agent with access to your Mac. [Review the installation steps](install/en.md)
 
 ```text
 Follow this guide to install and verify Skydive Mobile on my Mac and Android phone.
@@ -26,46 +28,46 @@ https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/install/en.md
 ## Product demo
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.gif" width="288" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android">
+  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.gif" width="288" alt="A 24-second demo of pairing, desktop control, push to talk and reconnecting on Android">
   <br>
   <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download with sound · 24 seconds · MP4</strong></a>
 </p>
 
-The Mac host and Android client follow the system language. Use the globe at the top of the Mac panel or **Language** at the bottom of the Android home screen to switch between English and Simplified Chinese.
+## Connect for the first time
 
-## A mobile workspace for Mac
+1. **On your Mac**, open Skydive Mobile from Applications. Allow Screen Recording in the setup guide. If macOS prompts you, quit and reopen the app. The double chevron in the menu bar opens the host panel.
+2. **On the same Wi-Fi**, select **Same Network** on the Mac, choose a display and set **Phone audio** to **Meter**. Select **Start Host → Add Phone**. For access over cellular, [set up Tailscale](GETTING_STARTED.en.md#away-from-home) before pairing.
+3. **On Android**, tap **Scan QR Code**, scan the code on your Mac and confirm the address. Each code works once and expires after five minutes. Next time, tap **Connect Mac**.
 
-**Live desktop** Select a display and streaming resolution on the Mac. Rotate the phone for an unobstructed landscape view, double-tap or pinch to zoom, and drag to inspect details.
+<p align="center"><img src="assets/en/add.png" height="380" alt="Mac host showing Add Phone"> <img src="assets/en/android.png" height="380" alt="Android home screen showing Scan QR Code and Setup Guide"></p>
 
-**Voice and touch** Hold the bottom button to transmit audio. Release to mute the phone. For remote clicks, grant Accessibility access on the Mac, enable **Allow clicks from paired phones** and select **Control** on Android.
+Both apps follow the system language by default. Select the globe on the Mac or **Language** at the bottom of the Android home screen to switch between English and Simplified Chinese.
 
-**Private connectivity** Pair on the same Wi-Fi network or use Tailscale for an end-to-end encrypted connection between Android and Mac. If the stream drops, the last frame stays visible. Select **Reconnect** to reconnect or **Return Home** to leave.
+## View and control your desktop
 
-## First connection
+- **View details.** Rotate to landscape to hide the toolbars. Double-tap or pinch to zoom, drag to pan and select **Fit** to see the full display.
+- **Send a click.** On the Mac, grant Accessibility access and enable **Settings → Allow clicks from paired phones**. On Android, select **Control** and tap a target. Select **Exit Control** to return to viewing.
+- **Reconnect in place.** When the network drops, audio stops and the player keeps the last frame visible. Tap **Reconnect** to resume or **Return Home** to leave.
 
-1. Install the Mac PKG. For voice, include **Skydive Mobile Mic**. Launch Skydive Mobile from Applications and select **Allow Screen Recording**. Grant Screen Recording in System Settings. If macOS requests it, quit and reopen the app. The double chevron in the menu bar opens the host panel.
-2. Install the APK on Android. Connect both devices to the same Wi-Fi network. On the Mac, select **Same Network**, **Meter**, **Start Host** and **Add Phone**.
-3. Select **Scan QR Code** on Android and confirm the Mac address. Each code is valid once for five minutes. Select **Connect Mac** for subsequent sessions.
+## Talk to Skydive
 
-<p align="center"><img src="assets/en/add.png" height="380" alt="Add Phone on the Mac"> <img src="assets/en/android.png" height="380" alt="Android home and scan controls"></p>
+Keep **Skydive Mobile Mic** selected during installation. Hold **Test Mic** in portrait and check the level. Stop the host, choose **Phone Mic** and start it again. Select **Use Phone as Mac Input** and confirm that Skydive uses the same input. Keep your speakers or headphones as the output.
 
-## Skydive voice controls
+Grant Skydive Mobile Accessibility access and enable **Allow paired phones to send Skydive shortcuts** in the Mac host settings. Check your Mac’s shortcut assignments before using the phone controls.
 
-Tap **Test Mic** on Android, grant microphone access, then hold the button and check the input level. Stop the host, select **Phone Mic** and start the host again. Select Skydive Mobile Mic as the input on both the Mac and Skydive. Keep your usual speakers or headphones for output.
-
-Grant Skydive Mobile access in Privacy & Security → Accessibility. Under **Settings**, enable **Allow paired phones to send Skydive shortcuts**.
-
-| Android command | Mac action |
+| On Android | On the Mac |
 | --- | --- |
-| Start Listening | Sends Option + Space once |
-| Hold to Talk | Transmits audio while held |
-| End Listening | Sends Shift + Command + Period once |
+| Skydive → Start Listening | Sends Option + Space once |
+| Hold to Talk | Sends audio while held. Release to mute the phone. |
+| Skydive → End Listening | Sends Shift + Command + Period once |
 
-Check the global shortcut assignments on the Mac. Confirm the listening state in Skydive before speaking or restoring the previous microphone.
+Check the Skydive panel to confirm that listening has ended before restoring the previous microphone. [Voice setup with screenshots](GETTING_STARTED.en.md#voice-setup)
 
 ## Remote access
 
-Install [Tailscale](https://tailscale.com/download) on both devices and sign in with the same account. Enable MagicDNS and HTTPS, then pair using **Tailscale**. Keep the Mac awake. To sign in to a locked Mac, enable Screen Sharing for your account on a trusted network, then select **Sign In to Mac** on Android. After signing in, select **Resume HD** to resume HD playback. Close the separate Screen Sharing session when finished. Revoking a phone ends its stream and in-app sign-in authorization. End external viewer sessions separately.
+For an end-to-end encrypted connection between your phone and Mac, sign in to [Tailscale](https://tailscale.com/download) on both devices with the same account. Enable MagicDNS and HTTPS, pair using **Tailscale**, and keep the Mac awake.
+
+To [sign in to a locked Mac](mac/README.md#sign-in-to-a-locked-mac), enable Screen Sharing for your own account on a trusted network. HD playback resumes after unlock. Keep the session connected while viewing. Disconnecting or leaving the app may lock the Mac again.
 
 ## Build from source
 
@@ -78,8 +80,8 @@ cd Skydive-Mobile
 (cd android && ./gradlew :app:assembleDebug)
 ```
 
-The Mac build prints the installer path on the final `Package` line. The debug APK is located at `android/app/build/outputs/apk/debug/app-debug.apk`. Switching from a debug build to the signed Android release requires a fresh installation and pairing.
+The Mac build prints the installer path on the final `Package` line. The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Switching between the debug and release signing keys requires a fresh installation and pairing.
 
 ## License
 
-Original project code is available under the [MIT License](LICENSE). Third-party components retain their respective licenses, including the [offline viewer](shared/login/README.md) and the dependencies listed in the Mac app’s ThirdPartyNotices.txt.
+Original project code is available under the [MIT License](LICENSE). Third-party components retain their respective licenses. See the [offline viewer notices](shared/login/README.md#third-party-software) and `ThirdPartyNotices.txt` in the Mac app.

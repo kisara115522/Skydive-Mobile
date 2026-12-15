@@ -1,6 +1,6 @@
 # Mac host guide
 
-[English](README.en.md) · [Chinese](README.md) · [Home](../ENGLISH.md) · [Illustrated setup guide](../GETTING_STARTED.en.md) · [Release notes](../RELEASE_NOTES.en.md)
+**English** · [简体中文](README.zh-CN.md) · [Home](../README.md) · [Illustrated setup guide](../GETTING_STARTED.en.md) · [Release notes](../RELEASE_NOTES.en.md)
 
 Use the Mac menu bar to choose a display, manage paired phones and route Android audio into Skydive.
 
@@ -25,7 +25,7 @@ Close the panel to leave the host running. The double chevron in the menu bar br
 
 ## Choose a network and video quality
 
-**Same Network** works over your home Wi-Fi. Choose the right option in the **Connection** row of the Host tab. Allow local network access when prompted. Pair again after a change to the Mac's local address.
+**Same Network** works over your home Wi-Fi. Select **Same Network** in the **Connection** row on the Host tab. Allow local network access when prompted. Pair again after a change to the Mac's local address.
 
 **Tailscale** connects over cellular or another Wi-Fi network and supports signing in to a locked Mac. Choose the left option in the **Connection** row.
 
@@ -74,8 +74,8 @@ Open [ChatGPT for Mac](https://chatgpt.com/download/), sign in and select [Skydi
 
 1. Check your global shortcut assignments on the Mac. On Android, tap the picture and open the **Skydive** menu at the upper left. Choose **Start Listening**, the second item. The host sends Option + Space once.
 2. When the Skydive panel shows that it is listening, hold the talk button and speak. Release it to mute the phone.
-3. Choose **End Listening**, the third item. The host sends Shift + Command + Period once. Check the panel and use the waveform button to stop listening manually if needed. Use **Stop** in Skydive to cancel a running action.
-4. **Confirm that listening has ended before stopping the host.** The virtual microphone stays selected until you confirm that listening has ended and choose to restore the previous input. You can also choose **Settings → Restore Input**.
+3. Choose **End Listening**, the third item. The host sends Shift + Command + Period once. Check the listening state on the Mac and end the session in Skydive if needed. Use **Stop** in Skydive to cancel a running action.
+4. Confirm that listening has ended, then select **Stop Host**. Restore the previous input now or keep Phone Mic selected and use **Settings → Restore Input** later.
 
 ## Sign in to a locked Mac
 
@@ -84,26 +84,26 @@ Set up remote access while you are beside the Mac. Pair over Tailscale and keep 
 1. Choose **Remote Login → Open Sharing Settings** in the host. In **System Settings → General → Sharing**, enable [Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac).
 2. Click the info button beside Screen Sharing. Set **Allow access for** to **Only these users** and add just your Mac account. Use Mac account authentication. Limit access to trusted networks and leave public port forwarding and shared VNC passwords off.
 3. Return to the host and choose **Check Again** on the right. Before leaving home, switch your phone to cellular and test the connection.
-4. When the Mac locks, Android clears the picture and stops sending audio. Tap **Connect Mac** or **Check and Reconnect**, then choose **Sign In to Mac**.
-5. Verify the hostname and sign in with the same Mac account that runs Skydive. Choose the current desktop. If the lock screen appears, finish unlocking it there and tap **Resume HD**.
+4. When Android receives a lock notice, it clears the picture and stops sending audio. Tap **Connect Mac** or **Check & Reconnect**, then choose **Sign In to Mac**.
+5. Verify the hostname and sign in with the same Mac account that runs Skydive. Choose the current desktop. If the lock screen appears, finish signing in there. HD resumes automatically after unlock. You can also select **Resume HD**.
 
 <p align="center"><img src="../assets/en/remote.png" width="410" alt="Remote Login tab with Open Sharing Settings on the left and Check Again on the right"></p>
 
-The built-in viewer keeps a read-only Screen Sharing connection open during HD playback. Disconnecting or switching apps closes that built-in connection. Reconnecting starts with the phone muted.
+The built-in viewer keeps a read-only Screen Sharing connection open during HD playback. Disconnecting or switching apps closes that connection and may lock the Mac again. Reconnecting starts with the phone muted.
 
 ### Use another viewer
 
 If your Mac requests a different sign-in method, open **Other Viewers** on Android. Choose a compatible client such as [AVNC](https://f-droid.org/packages/com.gaurav.avnc/) or [bVNC](https://play.google.com/store/apps/details?id=com.iiordanov.freebVNC). For manual setup, copy the paired hostname, use port 5900 and choose Mac user authentication.
 
-Sign in to your current desktop, return to Skydive Mobile and tap **Check and Reconnect** as needed. If the Android sign-in page times out during loading, update Android System WebView and try again.
+Sign in to your current desktop, return to Skydive Mobile and tap **Check & Reconnect** as needed. If sign-in times out, check that both apps are up to date and select **Check & Reconnect**.
 
-**Close any separate Screen Sharing session in its viewer when you finish.** Revoking a phone in Skydive Mobile ends its stream. A separate viewer manages its own connection.
+**Close any separate Screen Sharing session in its viewer when you finish.** Revoking a phone ends its stream and in-app sign-in authorization. Close external viewer sessions separately.
 
 ## Manage paired phones
 
 With the host running, open **Phones**, the second tab, to add a phone or revoke access. One phone can watch at a time. To switch, tap **Disconnect** on the current phone.
 
-For a lost phone, revoke that device on the Mac. **Revoke All** requires every phone to pair again. **Forget This Mac** on Android clears the local pairing on that phone only.
+For a lost phone, revoke that device on the Mac. **Revoke All Pairings** requires every phone to pair again. **Forget This Mac** on Android clears the local pairing on that phone only.
 
 ## Build from source
 

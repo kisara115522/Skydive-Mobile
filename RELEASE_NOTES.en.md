@@ -1,6 +1,6 @@
 # Skydive Mobile 0.4.3
 
-[English](RELEASE_NOTES.en.md) · [Chinese](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.3) · [Home](ENGLISH.md) · [Setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.en.md)
+**English** · [简体中文](RELEASE_NOTES.zh-CN.md) · [Home](README.md) · [Setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.md)
 
 Watch your Mac desktop on Android, tap to click, and hold a button to talk to [Skydive](https://learn.chatgpt.com/docs/features/skydive).
 
@@ -14,25 +14,25 @@ Install both packages to use English and Simplified Chinese across native contro
 | Android 10 or later | [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) | Open the APK on your phone and tap **Install**. |
 | iOS | **Coming soon** | |
 
-[Browse the v0.4.3 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3) · [Build from source](ENGLISH.md#build-from-source) · [MIT License](LICENSE)
+[GitHub Release](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.3) · [Browse the v0.4.3 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3) · [Build from source](README.md#build-from-source) · [MIT License](LICENSE)
 
 The Mac app is ad hoc signed and has not been notarized by Apple. Check the package against the [published checksum](#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions for opening a trusted app](https://support.apple.com/en-us/102445).
 
-If you are switching from an Android debug build, keep your Mac nearby. The release uses a different signing key, so you will need to install it separately from the debug build and pair again.
+If you are switching from an Android debug build, keep your Mac nearby. The release uses a different signing key, so you will need to uninstall the debug build before installing the release and pairing again.
 
 ## In this release
 
 - **Guided setup.** Open the Mac setup guide to grant screen recording access, choose a display and pair. Android offers a matching illustrated guide and shortcuts to app permissions.
-- **Voice without a Mac restart.** The installer loads Skydive Mobile Mic during setup. If macOS asks you to quit and reopen Skydive Mobile after a permission change, relaunch the app.
+- **Voice without a Mac restart.** The installer includes Skydive Mobile Mic. If the device is missing after installation, stop the host and choose **Refresh Audio Service** in the setup guide. If macOS asks you to quit and reopen Skydive Mobile after a permission change, relaunch the app.
 - **A clear view in landscape.** The toolbars hide automatically. **Hold to Talk** stays at the bottom center. To send single clicks, enable the separate click permission on the Mac and tap **Control** on Android.
 - **Manual reconnect.** If the network drops, the player pauses on the last frame and stops sending audio. Tap **Reconnect** to resume or **Return Home** to leave.
-- **Away from home.** Pair over Tailscale for access over cellular or another Wi-Fi network. The host reads its HTTPS hostname from Tailscale at startup. [Set up Screen Sharing](mac/README.en.md#sign-in-to-a-locked-mac) in advance to sign in to a locked Mac.
+- **Away from home.** Pair over Tailscale for access over cellular or another Wi-Fi network. The host reads its HTTPS hostname from Tailscale at startup. [Set up Screen Sharing](mac/README.md#sign-in-to-a-locked-mac) in advance to sign in to a locked Mac.
 
 ## Before you disconnect
 
 **Start Listening** sends Option + Space once. **End Listening** sends Shift + Command + Period once. Check your Mac shortcut assignments and watch the Skydive panel for the actual listening state.
 
-Release the talk button to mute your phone. End listening in Skydive and confirm it has stopped before you stop the host or restore the previous microphone. If you opened a separate Screen Sharing session, close it in the viewer as well. Revocation ends the paired stream and its in-app sign-in authorization. Close any separate external viewer session directly.
+Release the talk button to mute your phone. End listening in Skydive and confirm it has stopped before you stop the host or restore the previous microphone. Disconnecting or switching apps may lock the Mac again. Revocation ends the stream and in-app sign-in authorization. Close external viewer sessions separately.
 
 ## What changed in 0.4.3
 

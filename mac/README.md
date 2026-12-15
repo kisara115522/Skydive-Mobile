@@ -1,107 +1,113 @@
-# Mac 主机指南
+# Mac host guide
 
-[English](README.en.md)　·　[简体中文](README.md)
+**English** · [简体中文](README.zh-CN.md) · [Home](../README.md) · [Illustrated setup guide](../GETTING_STARTED.en.md) · [Release notes](../RELEASE_NOTES.en.md)
 
-从菜单栏选择要共享的屏幕，管理已配对的手机，再把手机上的声音送给 Mac 上的 Skydive。
+Use the Mac menu bar to choose a display, manage paired phones and route Android audio into Skydive.
 
-[回到项目首页](../README.md) · [首次连接图文教程](../GETTING_STARTED.md) · [锁屏后远程登录](#锁屏后远程登录) · [从源码构建](#从源码构建)
+**Language.** Use the globe at the top of the Mac panel to select English, Simplified Chinese or System Default. The guide and controls update immediately.
 
-## 安装和打开
+## Install and pair
 
-点击面板顶部的地球图标可选择「简体中文」「English」或「跟随系统」。
+Use an Apple silicon Mac running macOS 14 or later and a phone running Android 10 or later. **iOS is coming soon.**
 
-使用搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。可[从源码构建](#从源码构建)，或在 [Releases](https://github.com/kisara115522/Skydive-Mobile/releases) 下载 Mac PKG。
-
-主机启动时自动检测麦克风。若驱动已安装但尚未识别，请停止主机，在新手引导第 4 步选择「刷新音频服务」。确认后系统音频会短暂中断。
-
-若 macOS 提示无法验证开发者，先核实文件来源与完整性。对自己构建或确认可信的安装包，可在「系统设置 → 隐私与安全性」下方点「仍要打开」。[查看 Apple 的打开说明](https://support.apple.com/zh-cn/102445)
-
-1. 完整安装包包含菜单栏主机和 **Skydive Mobile Mic**。需要手机语音时，保留麦克风组件，按提示用管理员账户安装，完成后直接打开应用。只看桌面或测音时，可在「自定」取消勾选麦克风。
-2. 打开「应用程序 → Skydive Mobile」，跟随「新手引导」允许屏幕录制，在系统设置里打开 Skydive Mobile。按提示重新打开应用，点「重新检查」。
-3. 选连接方式和屏幕，手机声音先选「仅测音」。点「启动主机 → 添加手机」，在手机上扫描配对码。码在 5 分钟内有效，每部手机单独配对。
-4. 关闭窗口，主机会继续待命。点菜单栏右上角的双箭头打开主机。绿点表示正在共享画面，橙点表示正在接收语音。
+1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
+2. Keep **Skydive Mobile Mic** selected to use the phone as a microphone. Approve installation with an administrator account. You can open the app immediately, without restarting your Mac. For viewing or audio metering only, deselect the microphone under **Customize**.
+3. Open **Applications → Skydive Mobile**. In the first guide screen, click **Allow Screen Recording** on the left. Enable Skydive Mobile in **Privacy & Security → Screen & System Audio Recording**. If macOS prompts you, quit and reopen just the app, then click **Check Again**.
+4. Choose a network and display, then select **Meter** for phone audio. Click **Start Host**. When the host is ready, click **Add Phone** on the left.
+5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
 
 <p align="center">
-  <img src="../shared/guide/host.png" width="365" alt="启动主机前选择网络、共享屏幕和手机声音">
-  <img src="../shared/guide/add.png" width="365" alt="启动主机后点添加手机">
+  <img src="../assets/en/host.png" width="365" alt="Host tab with display and audio choices below Start Host">
+  <img src="../assets/en/add.png" width="365" alt="Waiting for phone with Add Phone on the left and Stop Host on the right">
 </p>
 
-## 选网络和画质
+Close the panel to leave the host running. The double chevron in the menu bar brings it back. A green dot indicates screen sharing and an orange dot indicates incoming audio.
 
-**同一网络**适合在家使用。手机和 Mac 连到同一网络，在系统询问时允许本地网络访问。如果手机扫过旧码，网络地址变更后请重新配对。
+## Choose a network and video quality
 
-**外出 · Tailscale** 适合蜂窝网络、异地 Wi-Fi 和锁屏登录。先在两端[安装 Tailscale](https://tailscale.com/download)，用同一账号连接，打开 [DNS 控制台](https://login.tailscale.com/admin/dns) 启用 MagicDNS 和 HTTPS Certificates。Mac 端需要 [Tailscale 命令行工具](https://tailscale.com/docs/reference/tailscale-cli)。主机使用私网 HTTPS 端口 8443。提示端口占用时，检查菜单栏是否已经启动了另一份主机。
+**Same Network** works over your home Wi-Fi. Select **Same Network** in the **Connection** row on the Host tab. Allow local network access when prompted. Pair again after a change to the Mac's local address.
 
-**切屏或调画质**时，先结束监听，点「停止主机」。在「主机 → 共享屏幕」选择显示器，在「设置 → 串流宽度」选择画质，再启动主机。
+**Tailscale** connects over cellular or another Wi-Fi network and supports signing in to a locked Mac. Choose the left option in the **Connection** row.
 
-| 串流宽度 | 目标码率 | 使用场景 |
+1. [Install Tailscale](https://tailscale.com/download) on the Mac and phone. Sign in with the same account and connect both devices.
+2. Open the [DNS console](https://login.tailscale.com/admin/dns), enable **MagicDNS**, then enable [HTTPS Certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). Make sure the [Tailscale command-line tool](https://tailscale.com/docs/reference/tailscale-cli) is installed on the Mac.
+3. Start the host and pair using the new code. The host reads its current HTTPS hostname from Tailscale at startup. It uses private HTTPS port 8443. If the port is busy, check for a second host or an existing Tailscale Serve route on that port.
+
+**To switch displays or adjust quality**, end listening first and click **Stop Host**. Choose **Host → Display** or **Settings → Video width**, then start the host again.
+
+| Video width | Target rate | Best for |
 | --- | --- | --- |
-| 1280 · 省流 | 6 Mbps | 手机流量、网络波动 |
-| 1920 · 标准 | 12 Mbps | 日常看桌面和操作 |
-| 2560 · 高清 | 20 Mbps | 查看小字和图表 |
+| 1280 | 6 Mbps | Cellular or uneven connections |
+| 1920 | 12 Mbps | Everyday viewing and clicks |
+| 2560 | 20 Mbps | Small text and detailed charts |
 
-如果手机显示「连接已断开」，屏幕会停在最后一帧。点「重新连接」恢复实时画面，或点「返回首页」。主动切到后台会停止串流。正常观看时回到前台，手机会尝试恢复连接。在断线页切到后台，再打开时会回到首页。Mac 锁屏或撤销授权后，手机会收起画面。
+### When a stream stops
 
-## 开启语音和操控
+If the network drops while you watch, Android stops sending sound and pauses on the last frame. Tap **Reconnect** to resume manually or **Return Home** to leave. Switching apps stops the stream. Android tries to resume a live session when you come back. If you left the connection-lost screen, you return to the home screen instead. Locking the Mac or revoking the phone clears the picture.
+
+## Set up voice and clicks
 
 <p align="center">
-  <img src="../shared/guide/mic.png" width="365" alt="手机麦克风模式和切换 Mac 输入按钮">
-  <img src="../shared/guide/access.png" width="365" alt="设置页面中的权限和自动启动选项">
+  <img src="../assets/en/mic.png" width="365" alt="Host tab showing Phone Mic and Use Phone as Mac Input">
+  <img src="../assets/en/access.png" width="365" alt="Settings tab with five switches and shortcuts to macOS permissions">
 </p>
 
-| 需要的功能 | 在哪里打开 |
+| To enable | On the Mac |
 | --- | --- |
-| 共享桌面 | 「设置 → 屏幕录制 → 系统设置」，在隐私与安全性中打开 Skydive Mobile |
-| 接收手机语音 | 停止主机，选「手机麦克风」后启动，点「将 Mac 声音输入切换到手机」 |
-| 从手机开启或结束监听 | 允许已配对手机发送语音快捷键，点「辅助功能」旁的「系统设置」，为 Skydive Mobile 打开开关 |
-| 手机单击桌面 | 开启辅助功能和「允许已配对手机点击共享屏幕」，再在手机上点「操控」 |
-| 登录后自动待命 | 打开「登录时启动」并启动主机。如果系统提示需要批准，在「登录项」中允许 Skydive Mobile |
-| 主机启动时打开面板 | 打开「主机启动时打开 Skydive」，准备说话时再开始监听 |
+| Desktop viewing | In **Settings**, click **System Settings** beside screen recording and enable Skydive Mobile. |
+| Phone audio | Stop the host, select **Phone Mic**, start the host and click **Use Phone as Mac Input**. |
+| Voice commands | Turn on the third switch, **Allow paired phones to send Skydive shortcuts**. Grant [Accessibility access](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac) to Skydive Mobile. |
+| Desktop clicks | Grant Accessibility access and enable the fourth switch, **Allow clicks from paired phones**. On Android, tap **Control** to send single clicks and **Exit Control** to return to viewing. |
+| Automatic startup | Turn on the first switch, **Launch at login**, and start the host. Approve it in Login Items if prompted. |
+| Skydive at startup | Turn on the second switch, **Open Skydive when the host starts**. Start listening when you are ready. |
+| Automatic audio routing | With the host stopped, turn on the fifth switch to switch the Mac input automatically in Phone Mic mode. This also affects other apps that use the system input. |
 
-第一次使用语音，先在 Mac 登录 [ChatGPT](https://chatgpt.com/download/)，从头像旁打开 [Skydive](https://learn.chatgpt.com/docs/features/skydive)，按提示为它允许录屏、操作 Mac 和使用麦克风。确认 Mac 和 Skydive 的输入都选中 **Skydive Mobile Mic**，输出保留平时的扬声器或耳机。
+### Check the microphone
 
-### 在手机上说话
+Start with **Meter** and hold **Test Mic** on Android. After granting microphone access, press again and speak. When the level rises, switch to **Phone Mic** as shown above. Choose **Off** for viewing alone.
 
-1. 手机轻点画面，点「Skydive → 开始监听」。主机将发送一次 Option + 空格。
-2. 看到面板进入监听状态，按住手机底部按钮说话，松开停止送音。
-3. 点「Skydive → 结束监听」，看一眼 Mac 上的麦克风状态。如果需要手动结束，点 Skydive 面板上的波形按钮。要取消正在执行的操作，点 Skydive 的「停止」。
-4. 确认监听结束后再停主机。确认监听结束后可选择恢复原输入，或保留手机麦克风，稍后到「设置」点「恢复原输入」。
+The host detects Skydive Mobile Mic at startup. If you installed the component and the device is missing, go to step 4 of **Setup Guide** and click **Check Again**. End any calls or recordings, stop the host and choose **Refresh Audio Service** if needed. The refresh briefly interrupts Mac audio.
 
-主机使用两组固定全局快捷键。开始监听发送 **⌥ 空格**，结束监听发送 **⇧⌘.**（Shift + Command + 句号）。每次操作发送一次。请先核对 Mac 快捷键绑定，以 Skydive 面板显示的监听状态为准。
+### Talk to Skydive
 
-**自动切换输入**会影响其他使用系统默认输入的应用。开启「手机麦克风模式下自动切换 Mac 输入」前，先检查其他通话和录音应用。只想查看音量时选「仅测音」，只看桌面时选「关闭」。
+Open [ChatGPT for Mac](https://chatgpt.com/download/), sign in and select [Skydive](https://learn.chatgpt.com/docs/features/skydive) beside your profile. Follow the prompts to grant ChatGPT screen recording, computer control and microphone access. Set both the Mac and Skydive inputs to **Skydive Mobile Mic**. Keep your usual speakers or headphones as output.
 
-## 锁屏后远程登录
+1. Check your global shortcut assignments on the Mac. On Android, tap the picture and open the **Skydive** menu at the upper left. Choose **Start Listening**, the second item. The host sends Option + Space once.
+2. When the Skydive panel shows that it is listening, hold the talk button and speak. Release it to mute the phone.
+3. Choose **End Listening**, the third item. The host sends Shift + Command + Period once. Check the listening state on the Mac and end the session in Skydive if needed. Use **Stop** in Skydive to cancel a running action.
+4. Confirm that listening has ended, then select **Stop Host**. Restore the previous input now or keep Phone Mic selected and use **Settings → Restore Input** later.
 
-提前在 Mac 旁完成一次设置。使用 Tailscale 方式配对，让 Mac 保持唤醒、当前用户保持登录。重启后先在 Mac 完成首次解锁。
+## Sign in to a locked Mac
 
-1. 在主机点「远程登录 → 打开共享设置」。系统里要打开的是「通用 → 共享 → [屏幕共享](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)」。
-2. 点屏幕共享旁的信息按钮，访问范围选「仅这些用户」，只添加自己的 Mac 账户。保留 Mac 账户认证，并将屏幕共享限制在可信网络内。让公网端口转发和通用 VNC 密码保持关闭。
-3. 回到主机点「重新检查」。出门前把手机切到蜂窝网络，确认能连接。
-4. Mac 锁屏时，手机会收起画面并停止送音。点「连接 Mac」或「检查并重连」。Android 选「在 App 内登录 Mac」。
-5. 核对主机名称后，使用运行 Skydive 的 Mac 账户登录，选择当前桌面。如果仍显示锁屏窗口，在共享画面上完成解锁，再点「切回高清」。
+Set up remote access while you are beside the Mac. Pair over Tailscale and keep the Mac awake with your user signed in. After a restart, unlock it locally first.
 
-<p align="center"><img src="../shared/guide/remote.png" width="410" alt="从远程登录页面打开系统共享设置，再点重新检查"></p>
+1. Choose **Remote Login → Open Sharing Settings** in the host. In **System Settings → General → Sharing**, enable [Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac).
+2. Click the info button beside Screen Sharing. Set **Allow access for** to **Only these users** and add just your Mac account. Use Mac account authentication. Limit access to trusted networks and leave public port forwarding and shared VNC passwords off.
+3. Return to the host and choose **Check Again** on the right. Before leaving home, switch your phone to cellular and test the connection.
+4. When Android receives a lock notice, it clears the picture and stops sending audio. Tap **Connect Mac** or **Check & Reconnect**, then choose **Sign In to Mac**.
+5. Verify the hostname and sign in with the same Mac account that runs Skydive. Choose the current desktop. If the lock screen appears, finish signing in there. HD resumes automatically after unlock. You can also select **Resume HD**.
 
-回到高清画面后，屏幕共享会保留一个只读连接。断开或切到后台会关闭这次登录会话。重连从静音开始。
+<p align="center"><img src="../assets/en/remote.png" width="410" alt="Remote Login tab with Open Sharing Settings on the left and Check Again on the right"></p>
 
-### 使用其他查看器
+The built-in viewer keeps a read-only Screen Sharing connection open during HD playback. Disconnecting or switching apps closes that connection and may lock the Mac again. Reconnecting starts with the phone muted.
 
-如果手机提示需要其他认证方式，可以通过已保存的远程桌面连接进入 Mac。
+### Use another viewer
 
-- **Android** · 点「其他查看器」，选择已安装的 [AVNC](https://f-droid.org/packages/com.gaurav.avnc/) 或 [bVNC](https://play.google.com/store/apps/details?id=com.iiordanov.freebVNC)。手动设置时复制主机名，使用端口 5900，选择支持 Mac 用户认证的查看器。
+If your Mac requests a different sign-in method, open **Other Viewers** on Android. Choose a compatible client such as [AVNC](https://f-droid.org/packages/com.gaurav.avnc/) or [bVNC](https://play.google.com/store/apps/details?id=com.iiordanov.freebVNC). For manual setup, copy the paired hostname, use port 5900 and choose Mac user authentication.
 
-登录原来的桌面后，返回 Skydive Mobile，按需点「检查并重连」。遇到 Android 登录页加载超时，可以先更新 Android System WebView 再试。
+Sign in to your current desktop, return to Skydive Mobile and tap **Check & Reconnect** as needed. If sign-in times out, check that both apps are up to date and select **Check & Reconnect**.
 
-## 管理已配对的手机
+**Close any separate Screen Sharing session in its viewer when you finish.** Revoking a phone ends its stream and in-app sign-in authorization. Close external viewer sessions separately.
 
-主机运行时打开「手机」，可以查看已配对设备、添加另一部手机或撤销指定设备。丢失手机时，在 Mac 撤销对应设备，当前连接会随即结束。「撤销全部配对」会让所有手机下次连接时重新扫码。
+## Manage paired phones
 
-手机上的「忘记此 Mac」只清理这部手机的记录。换手机观看时，在原来的手机点「断开」即可。
+With the host running, open **Phones**, the second tab, to add a phone or revoke access. One phone can watch at a time. To switch, tap **Disconnect** on the current phone.
 
-## 从源码构建
+For a lost phone, revoke that device on the Mac. **Revoke All Pairings** requires every phone to pair again. **Forget This Mac** on Android clears the local pairing on that phone only.
 
-使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
+## Build from source
+
+Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.3 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3) to match the release.
 
 ```sh
 git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
@@ -109,41 +115,41 @@ cd Skydive-Mobile
 ./mac/build.sh
 ```
 
-脚本按锁文件准备 Python 3.13 环境，在独立的 `.build/macos.*` 目录生成 PKG。安装路径为 `/Applications/Skydive Mobile.app`，虚拟音频设备位于 `/Library/Audio/Plug-Ins/HAL/SkydiveMobileMic.driver`。
+The build uses the locked Python 3.13 environment and writes the PKG to a fresh `.build/macos.*` directory. Look for the final `Package` line. The installer places the app at `/Applications/Skydive Mobile.app` and the audio device at `/Library/Audio/Plug-Ins/HAL/SkydiveMobileMic.driver`.
 
 <details>
-<summary>签名、打包和本地验证</summary>
+<summary>Packaging, signing and tests</summary>
 
-需要 DMG 时，在应用源码分支运行 `python3 mac/DiskImage.py "完整安装包的路径.pkg"`。磁盘映像会放在 PKG 旁边，内含安装器和单文件离线图文教程。
+To bundle the PKG and offline setup guide in a disk image, run `python3 mac/DiskImage.py "/path/to/installer.pkg"`. The DMG appears next to the installer.
 
-本地构建可用 `APP_SIGN_ID` 指定应用签名身份。准备分发时，按 [Apple 公证指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 准备 Developer ID Application、Developer ID Installer 和公证配置，分别通过 `APP_SIGN_ID`、`PKG_SIGN_ID`、`NOTARY_PROFILE` 传入。
+Set `APP_SIGN_ID` to choose a local signing identity. For distribution, follow [Apple's notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Supply the Developer ID Application identity, Developer ID Installer identity and notary profile through `APP_SIGN_ID`, `PKG_SIGN_ID` and `NOTARY_PROFILE` respectively.
 
-构建过程会运行主机单测、独立 HAL 驱动回环、签名检查、配对码轮换和安装选项检查。设备上的语音测试见[第一次对话](../GETTING_STARTED.md#让-skydive-听见你)。
+The build runs host unit tests, an isolated audio driver loopback, signature checks, pairing code rotation and installer choice checks. For the phone test, follow [voice setup](../GETTING_STARTED.en.md#voice-setup).
 
 </details>
 
 <details>
-<summary>命令行主机和调试选项</summary>
+<summary>Command-line host and debugging</summary>
 
-先停止菜单栏主机，再在仓库根目录运行下列命令。需要手机上的 Skydive 菜单和桌面点击时，使用菜单栏主机。
+Stop the menu bar host before running these commands from the repository root. For Skydive commands and desktop clicks, use the menu bar host.
 
 ```sh
 ./run.sh --list
 ./run.sh --tailnet --audio meter
 ```
 
-| 选项 | 用途 |
+| Option | Purpose |
 | --- | --- |
-| `--lan` 或 `--lan 192.168.1.2` | 同一网络下自动选址或指定局域网地址 |
-| `--tailnet --standby` | 只接受已配对的手机 |
-| `--display 2` | 使用 `--list` 列出的显示器编号 |
-| `--width 1280 --mbps 6` | 调整视频宽度和目标码率 |
-| `--audio off`、`meter`、`mobile`、`blackhole` | 仅观看、仅测音、内置麦克风或 BlackHole 2ch |
-| `--hostname mac.example.org --bind <LAN_IP> --cert <chain.pem> --key <private.key>` | 使用自己的 HTTPS 证书和主机名 |
-| `--revoke-all` | 撤销全部手机的配对授权 |
+| `--lan` or `--lan 192.168.1.2` | Select the local network address automatically or specify one |
+| `--tailnet --standby` | Accept paired phones only |
+| `--display 2` | Select a display ID from `--list` |
+| `--width 1280 --mbps 6` | Set video width and target bitrate |
+| `--audio off`, `meter`, `mobile`, `blackhole` | Choose view only, level meter, built-in phone microphone or BlackHole 2ch |
+| `--hostname mac.example.org --bind <LAN_IP> --cert <chain.pem> --key <private.key>` | Use your own HTTPS certificate and hostname |
+| `--revoke-all` | Revoke every phone pairing |
 
-Android USB 调试时，先用 `adb reverse tcp:8443 tcp:8443` 转发端口，再启动 `./run.sh --usb --audio meter`。完成后用 Ctrl+C 停止主机，并运行 `adb reverse --remove tcp:8443` 关闭转发。
+For Android USB debugging, use `adb reverse tcp:8443 tcp:8443`, then start `./run.sh --usb --audio meter`. Stop the host with Ctrl+C and run `adb reverse --remove tcp:8443` to close the forwarding rule.
 
-主机用 ScreenCaptureKit 和 VideoToolbox 采集、编码画面，通过安全 WebSocket 传输 H.264 和 48 kHz 单声道音频。虚拟设备使用内存回环。Mac 的配对公钥和局域网证书位于 `~/Library/Application Support/Skydive Mobile/`，请将这个目录保存在本机。
+The host uses ScreenCaptureKit and VideoToolbox for H.264 video. A secure WebSocket carries video and 48 kHz mono audio. The virtual microphone loops audio through memory. Keep the pairing keys and local certificates in `~/Library/Application Support/Skydive Mobile/` private.
 
 </details>
