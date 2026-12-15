@@ -1,62 +1,144 @@
-# Skydive Mobile for Mac
+# Mac 主机指南
 
-这是独立开发的菜单栏主机。手机连接后，主机把所选 Mac 屏幕发送给手机。手机按住说话时，主机可以把音频写入随包提供的 Skydive Mobile Mic。Mac 上的官方 ChatGPT 负责 Skydive 会话。
+从菜单栏选择要共享的屏幕，管理已配对的手机，再把手机上的声音送给 Mac 上的 Skydive。
 
-## 安装测试版
+[回到项目首页](../README.md) · [首次连接图文教程](../GETTING_STARTED.md) · [锁屏后远程登录](#锁屏后远程登录) · [从源码构建](#从源码构建)
 
-支持 Apple Silicon 和 macOS 14 及以上。Skydive 本身的系统、账号、区域与开放范围由 ChatGPT 决定。请先确认能在本机手动使用 [Skydive](https://learn.chatgpt.com/docs/features/skydive)。
+## 安装和打开
 
-1. 在 Mac 打开自己构建或来自可信发布者的安装包。安装目标是“应用程序”下的 Skydive Mobile 和系统音频目录中的 SkydiveMobileMic.driver。安装麦克风需管理员授权，请先保存工作并按提示重启。只看画面可在“自定”中取消麦克风组件。
-2. 打开 Skydive Mobile。点击右上角菜单栏中的 Skydive Mobile 双箭头图标，允许屏幕录制。应用常驻菜单栏，连接时图标带绿色圆点，送音时带橙色圆点。按 macOS 提示退出并重新打开应用。需要从手机操作监听按钮时，再到“设置”开启辅助功能。
-3. 外出使用时，在手机和 Mac 登录同一 Tailscale 账号，启用 HTTPS 和 MagicDNS，并确保 Mac 上的 tailscale 命令可用。主机默认使用私网 8443 端口，端口被占用时不会覆盖已有服务。局域网模式也可独立使用，但已保存的局域网地址在外面通常不可达。
-4. 在“主机”选择连接方式、显示器和“仅测音”，点击“启动主机 → 添加手机”。手机扫码，或通过可信私聊把配对码传到自己的手机后，在 App 内选“从相册识别”。手机本地解码，核对主机名后确认。配对码仅供一台手机注册，五分钟内有效，关闭配对窗口会取消注册。
-5. 关闭主机窗口即可留在菜单栏。需要登录后自动待命时，在“设置”启用“登录时启动”，并启动主机。应用会记住上次主机运行状态。主动停止后不会在登录时重新共享。退出整个应用会结束服务。睡眠时暂停主机。锁屏时暂停媒体传输，保留已配对设备的状态查询。
+使用搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。可[从源码构建](#从源码构建)，或在 [Releases](https://github.com/kisara115522/Skydive-Mobile/releases) 提供 DMG 后，打开其中的 PKG。
+
+若 macOS 提示无法验证开发者，先核实文件来源与完整性。对自己构建或确认可信的安装包，可在「系统设置 → 隐私与安全性」下方点「仍要打开」。[查看 Apple 的打开说明](https://support.apple.com/zh-cn/102445)
+
+1. 完整安装包包含菜单栏主机和 **Skydive Mobile Mic**。需要手机语音时，保留麦克风组件，按提示用管理员账户安装并重启。只看桌面或测音时，可在「自定」取消勾选麦克风。
+2. 打开「应用程序 → Skydive Mobile」，跟随「新手引导」允许屏幕录制，在系统设置里打开 Skydive Mobile。按提示重新打开应用，点「重新检查」。
+3. 选连接方式和屏幕，手机声音先选「仅测音」。点「启动主机 → 添加手机」，在手机上扫描配对码。码在 5 分钟内有效，每部手机单独配对。
+4. 关闭窗口，主机会继续待命。点菜单栏右上角的双箭头打开主机。绿点表示正在共享画面，橙点表示正在接收语音。
+
+<p align="center">
+  <img src="../shared/guide/host.png" width="365" alt="启动主机前选择网络、共享屏幕和手机声音">
+  <img src="../shared/guide/add.png" width="365" alt="启动主机后点添加手机">
+</p>
+
+## 选网络和画质
+
+**同一网络**适合在家使用。手机和 Mac 连到同一网络，在系统询问时允许本地网络访问。如果手机扫过旧码，网络地址变更后请重新配对。
+
+**外出 · Tailscale** 适合蜂窝网络、异地 Wi-Fi 和锁屏登录。先在两端[安装 Tailscale](https://tailscale.com/download)，用同一账号连接，打开 [DNS 控制台](https://login.tailscale.com/admin/dns) 启用 MagicDNS 和 HTTPS Certificates。Mac 端需要 [Tailscale 命令行工具](https://tailscale.com/docs/reference/tailscale-cli)。主机使用私网 HTTPS 端口 8443。提示端口占用时，检查菜单栏是否已经启动了另一份主机。
+
+**切屏或调画质**时，先结束监听，点「停止主机」。在「主机 → 共享屏幕」选择显示器，在「设置 → 串流宽度」选择画质，再启动主机。
+
+| 串流宽度 | 目标码率 | 使用场景 |
+| --- | --- | --- |
+| 1280 · 省流 | 6 Mbps | 手机流量、网络波动 |
+| 1920 · 标准 | 12 Mbps | 日常看桌面和操作 |
+| 2560 · 高清 | 20 Mbps | 查看小字和图表 |
+
+如果手机显示「连接已断开」，屏幕会停在最后一帧。点「重新连接」恢复实时画面，或点「返回首页」。主动切到后台会停止串流。正常观看时回到前台，手机会尝试恢复连接。在断线页切到后台，再打开时会回到首页。Mac 锁屏或撤销授权后，手机会收起画面。
+
+## 开启语音和操控
+
+<p align="center">
+  <img src="../shared/guide/mic.png" width="365" alt="手机麦克风模式和切换 Mac 输入按钮">
+  <img src="../shared/guide/access.png" width="365" alt="设置页面中的权限和自动启动选项">
+</p>
+
+| 需要的功能 | 在哪里打开 |
+| --- | --- |
+| 共享桌面 | 「设置 → 屏幕录制 → 系统设置」，在隐私与安全性中打开 Skydive Mobile |
+| 接收手机语音 | 停止主机，选「手机麦克风」后启动，点「将 Mac 声音输入切换到手机」 |
+| 从手机开启或结束监听 | 允许已配对手机操作监听按钮，点「辅助功能」旁的「系统设置」，为 Skydive Mobile 打开开关 |
+| 手机单击桌面 | 开启辅助功能和「允许已配对手机点击共享屏幕」，再在手机上点「操控」 |
+| 登录后自动待命 | 打开「登录时启动」并启动主机。如果系统提示需要批准，在「登录项」中允许 Skydive Mobile |
+| 主机启动时打开面板 | 打开「主机启动时打开 Skydive」，准备说话时再开始监听 |
+
+第一次使用语音，先在 Mac 登录 [ChatGPT](https://chatgpt.com/download/)，从头像旁打开 [Skydive](https://learn.chatgpt.com/docs/features/skydive)，按提示为它允许录屏、操作 Mac 和使用麦克风。确认 Mac 和 Skydive 的输入都选中 **Skydive Mobile Mic**，输出保留平时的扬声器或耳机。
+
+### 在手机上说话
+
+1. 手机轻点画面，点「Skydive → 开始监听」。如果面板收起，主机会尝试唤起它。
+2. 看到面板进入监听状态，按住手机底部按钮说话，松开停止送音。
+3. 点「Skydive → 结束监听」，看一眼 Mac 上的麦克风状态。如果需要手动结束，点 Skydive 面板上的波形按钮。要取消正在执行的操作，点 Skydive 的「停止」。
+4. 确认监听结束后再停主机。如果由主机切换了输入，它会尝试恢复原设备。也可以在「设置」点「恢复原输入」。
+
+如果你习惯用 **⌥ 空格**，先确认 Mac 上的快捷键绑定。手机菜单中的这一项会发送一次 Option + 空格。选择它时，让 Skydive 保持运行，开启辅助功能并使用手机麦克风。发送后先看 Mac 上的变化，再决定下一步。
+
+**自动切换输入**会影响其他使用系统默认输入的应用。开启「手机麦克风模式下自动切换 Mac 输入」前，先检查其他通话和录音应用。只想查看音量时选「仅测音」，只看桌面时选「关闭」。
 
 ## 锁屏后远程登录
 
-首次设置要在 Mac 旁完成。两台设备都升级到 0.3.0 或以上，并用 Tailscale 地址配对。不要把 Mac 登录密码写入配对链接或发给任何人。
+提前在 Mac 旁完成一次设置。使用 Tailscale 方式配对，让 Mac 保持唤醒、当前用户保持登录。重启后先在 Mac 完成首次解锁。
 
-1. 点击菜单栏主机里的「远程登录 → 打开共享设置」，前往「系统设置 → 通用 → 共享 → 屏幕共享」。选择「仅这些用户」，仅添加自己的 Mac 用户。这里需要的是[屏幕共享](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)，不是 SSH 的「远程登录」。不要开启通用 VNC 密码或公网端口转发。屏幕共享是单独的系统服务，也可能在其他网络上可达，请限制访问范围。
-2. 0.4 实验版手机端收到已配对 Mac 的锁屏和共享状态后，可选「在 App 内登录」。iPhone 先点「远程登录」。核对 Mac 主机名，再使用这台 Mac 的本地用户名和密码。登录成功后如果还显示系统锁屏，请在共享画面中完成登录。首次认证后会自动检查一次高清画面。如果仍有登录窗口，请完成登录，确认已回到原桌面后点「检查并切回高清」。App 在高清首帧到达后保留只读的屏幕共享连接，切后台或断开时关闭。真实 Mac 账号登录和桌面切换还需要在你自己的环境验证。
-3. 也可继续使用外部查看器。Android 可选已安装的 [AVNC](https://f-droid.org/packages/com.gaurav.avnc/) 或 [bVNC](https://play.google.com/store/apps/details?id=com.iiordanov.freebVNC)，也可以复制主机名到自己信任的查看器。iPhone 请先在 [Screens 5](https://help.edovia.com/en/screens-5/features/url-schemes) 保存对应主机。使用支持 Mac 用户认证的版本，选择当前登录的同一用户桌面。如果查看器只支持旧式 VNC 密码，换一个支持 Mac 用户认证的查看器。
-4. 出门前将手机切到蜂窝网络，手动锁屏。手机应显示「Mac 已锁定」，不再播放桌面或上传声音。只有用户主动点击才会跳转。屏幕共享服务被检测到不代表网络、账户和权限一定可用。
-5. 使用外部查看器时，在远程桌面应用中自行完成系统登录，返回本 App 后会检查一次。若仍锁定，可手动点「检查并重连」。设备签名由手机自动完成，不必重新扫码。恢复连接时麦克风保持关闭。
+1. 在主机点「远程登录 → 打开共享设置」。系统里要打开的是「通用 → 共享 → [屏幕共享](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)」。
+2. 点屏幕共享旁的信息按钮，访问范围选「仅这些用户」，只添加自己的 Mac 账户。保留 Mac 账户认证，并将屏幕共享限制在可信网络内。让公网端口转发和通用 VNC 密码保持关闭。
+3. 回到主机点「重新检查」。出门前把手机切到蜂窝网络，确认能连接。
+4. Mac 锁屏时，手机会收起画面并停止送音。点「连接 Mac」或「检查并重连」。Android 选「在 App 内登录 Mac」，iPhone 选「远程登录 → 在 App 内登录」。
+5. 核对主机名称后，使用运行 Skydive 的 Mac 账户登录，选择当前桌面。如果仍显示锁屏窗口，在共享画面上完成解锁，再点「检查并切回高清」。
 
-Mac 已经锁定且未配置屏幕共享时，此功能无法代替首次授权。系统睡眠、关机或 FileVault 开机解锁界面也不适用。如果其他应用已配置无人值守远控，可在其中自行登录后返回。
+<p align="center"><img src="../shared/guide/remote.png" width="410" alt="从远程登录页面打开系统共享设置，再点重新检查"></p>
 
-## 从手机打开 Skydive
+回到高清画面后，屏幕共享会保留一个只读连接。断开或切到后台会关闭这次登录会话。重连从静音开始。
 
-- Mac 上先完成 ChatGPT 登录和 Skydive 的首次权限设置。可在主机设置中选择“主机启动时打开 Skydive”。这个选项不会自动开启监听。
-- 连接并收到画面后，在手机播放器点顶部的 Skydive 菜单，选“打开 Skydive”。主机只请求打开已验证签名的 Skydive 应用。找不到合适版本或窗口时会返回提示，不能自动解除锁屏或代替系统授权。
-- “开始监听”会先尝试显示 Skydive 面板。“开始监听”“结束监听”只操作窗口中唯一匹配的语音按钮，找不到时会停止并提示。
-- “⌥ 空格”单独向系统发送一次 Option + 空格，需要 Skydive 正在运行、主机选择手机麦克风、系统默认输入正确且已允许辅助功能。先确认这台 Mac 上该组合键的实际绑定。发送成功后请查看画面，重复操作可能收起面板或触发其他应用。
-- 需要直接点击时，在主机「设置」启用「允许已配对手机点击共享屏幕」。这会允许当前及之后连接的已配对设备向共享屏幕发送单击，请先检查设备列表。手机每次连接默认观看，点「操控」开始，点「退出操控」结束。只单击画面内的目标，缩放后请等画面稳定再操作。主机关闭此开关后不再接收点击。
-- 断网会停止送音。松手、结束监听、取消已经发出的动作是三件不同的事。主机不会在中断后自动重放指令，也不会保证取消已经开始的动作。离开 Mac 前请先验证安全退出方式。
+### 使用其他查看器
 
-## 用手机作为麦克风
+如果手机提示需要其他认证方式，可以通过已保存的远程桌面连接进入 Mac。
 
-先用“仅测音”确认手机电平，再停止主机，选择“手机麦克风”。在“设置”按需启用自动切换输入，或手动将 macOS 输入设为 **Skydive Mobile Mic**。输出保留平时的扬声器或耳机。不要把系统输出选到虚拟声卡。
+- **Android** · 点「其他查看器」，选择已安装的 [AVNC](https://f-droid.org/packages/com.gaurav.avnc/) 或 [bVNC](https://play.google.com/store/apps/details?id=com.iiordanov.freebVNC)。手动设置时复制主机名，使用端口 5900，选择支持 Mac 用户认证的查看器。
+- **iPhone** · 先在 [Screens 5](https://help.edovia.com/en/screens-5/features/url-schemes) 里用相同的 Tailscale 主机名保存连接，认证选择「Mac 用户」。回到 Skydive Mobile，点「远程登录 → 打开 Screens 5」。
 
-使用手机菜单启动监听前，主机要求当前输入已是手机麦克风，避免误用房间里的麦克风。先在 Mac 本机确认 Skydive 实际选中了这一设备。系统默认输入的变化可能影响其他录音软件。需要恢复原输入时先停止 Skydive 监听。若是在应用里进行切换，停止主机或退出应用时会尝试恢复，并尊重你中途的手动改动。
+登录原来的桌面后，返回 Skydive Mobile，按需点「检查并重连」。遇到 Android 登录页加载超时，可以先更新 Android System WebView 再试。
 
-本项目自带的虚拟音频设备只做内存回环。它使用 48 kHz、双通道浮点音频，语音按单声道传递。其他有权限读取同一输入设备的应用也可能收到音频。它不是独占设备。
+## 管理已配对的手机
 
-## 撤销手机
+主机运行时打开「手机」，可以查看已配对设备、添加另一部手机或撤销指定设备。丢失手机时，在 Mac 撤销对应设备，当前连接会随即结束。「撤销全部配对」会让所有手机下次连接时重新扫码。
 
-在主机运行时，进入“手机”，按设备公钥指纹单独撤销或撤销全部。当前设备被撤销时会断线。手机本地“忘记”只清除本地记录。Mac 上的配对公钥及本地证书保存在 `~/Library/Application Support/Skydive Mobile/`，不应分享该目录。
+手机上的「忘记此 Mac」只清理这部手机的记录。换手机观看时，在原来的手机点「断开」即可。
 
 ## 从源码构建
 
-在仓库根目录使用 Apple Silicon Mac、Xcode 开发工具、Python 3.13 和 uv 运行以下命令。uv 会按锁文件同步打包依赖，安装后的用户不需要开发工具。
+使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
 ```sh
+git clone --branch feature/in-app-mac-login https://github.com/kisara115522/Skydive-Mobile.git
+cd Skydive-Mobile
 ./mac/build.sh
 ```
 
-脚本会在独立的 `.build/macos.*` 目录构建 SwiftUI 应用、独立采集程序、内置 Python 运行环境和 Core Audio 驱动。它会进行主机单测、独立加载驱动、合成音频回环、应用签名检查、配对码轮换和安装选项检查。默认产物用于本地测试，不会自行安装、重启或修改声音输入。
+脚本按锁文件准备 Python 3.13 环境，在独立的 `.build/macos.*` 目录生成 PKG。安装路径为 `/Applications/Skydive Mobile.app`，虚拟音频设备位于 `/Library/Audio/Plug-Ins/HAL/SkydiveMobileMic.driver`。
 
-如有开发证书，可用 `APP_SIGN_ID` 指定应用签名身份。面向其他用户发行前须按 [Apple 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 配置匹配的 Developer ID Application、Developer ID Installer 和公证凭据。脚本分别读取 `APP_SIGN_ID`、`PKG_SIGN_ID`、`NOTARY_PROFILE`。不要将私钥或密钥串凭据提交到仓库。
+<details>
+<summary>签名、打包和本地验证</summary>
 
-## 测试边界
+需要 DMG 时，在应用源码分支运行 `python3 mac/DiskImage.py "完整安装包的路径.pkg"`。磁盘映像会放在 PKG 旁边，内含安装器和单文件离线图文教程。
 
-驱动测试在独立进程内通过 Core Foundation 加载生成的 HAL 插件，并校验合成帧和静音。它不能代替安装后重启、系统枚举、真实手机输入、Skydive 识别和外网延迟实测。界面控制依赖第三方应用公开显示的辅助功能标签。开发测试包不能作为已经公证的发行版使用。
+本地构建可用 `APP_SIGN_ID` 指定应用签名身份。准备分发时，按 [Apple 公证指南](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 准备 Developer ID Application、Developer ID Installer 和公证配置，分别通过 `APP_SIGN_ID`、`PKG_SIGN_ID`、`NOTARY_PROFILE` 传入。
+
+构建过程会运行主机单测、独立 HAL 驱动回环、签名检查、配对码轮换和安装选项检查。设备上的语音测试见[第一次对话](../GETTING_STARTED.md#让-skydive-听见你)。
+
+</details>
+
+<details>
+<summary>命令行主机和调试选项</summary>
+
+先停止菜单栏主机，再在仓库根目录运行下列命令。需要手机上的 Skydive 菜单和桌面点击时，使用菜单栏主机。
+
+```sh
+./run.sh --list
+./run.sh --tailnet --audio meter
+```
+
+| 选项 | 用途 |
+| --- | --- |
+| `--lan` 或 `--lan 192.168.1.2` | 同一网络下自动选址或指定局域网地址 |
+| `--tailnet --standby` | 只接受已配对的手机 |
+| `--display 2` | 使用 `--list` 列出的显示器编号 |
+| `--width 1280 --mbps 6` | 调整视频宽度和目标码率 |
+| `--audio off`、`meter`、`mobile`、`blackhole` | 仅观看、仅测音、内置麦克风或 BlackHole 2ch |
+| `--hostname mac.example.org --bind <LAN_IP> --cert <chain.pem> --key <private.key>` | 使用自己的 HTTPS 证书和主机名 |
+| `--revoke-all` | 撤销全部手机的配对授权 |
+
+Android USB 调试时，先用 `adb reverse tcp:8443 tcp:8443` 转发端口，再启动 `./run.sh --usb --audio meter`。完成后用 Ctrl+C 停止主机，并运行 `adb reverse --remove tcp:8443` 关闭转发。
+
+主机用 ScreenCaptureKit 和 VideoToolbox 采集、编码画面，通过安全 WebSocket 传输 H.264 和 48 kHz 单声道音频。虚拟设备使用内存回环。Mac 的配对公钥和局域网证书位于 `~/Library/Application Support/Skydive Mobile/`，请将这个目录保存在本机。
+
+</details>
