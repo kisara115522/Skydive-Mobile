@@ -1,91 +1,69 @@
 # Skydive Mobile
 
-**Watch your Mac and talk to ChatGPT Skydive from Android or iPhone.** Skydive Mobile is an independent prototype, unaffiliated with OpenAI. It streams the Mac desktop to a native phone app. The menu bar host can open [Skydive](https://learn.chatgpt.com/docs/features/skydive) on demand and route push-to-talk audio through the included virtual microphone.
+Skydive Mobile 是为 OpenAI [Skydive](https://learn.chatgpt.com/docs/features/skydive) 独立开发的手机伴侣，让你用 iPhone 或 Android 实时查看 Mac 桌面、轻点操作，按住说话就能和 Skydive 对话。
 
-出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一 Tailscale 账号在线，Mac 保持唤醒并运行主机。需要在外面登录已锁定的 Mac，请提前完成[屏幕共享设置](mac/README.md#锁屏后远程登录)。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。触摸只改变观看范围，不会点击 Mac 上的内容。
+## 选一种方式开始
 
-> **Early testing.** Android 15 emulator displayed a live Mac desktop. The iOS simulator passed a synthetic video and audio loopback. Physical phone latency, real microphone input, and Skydive acting on the forwarded voice still need validation. No App Store or Play Store release.
+| 设备 | ① [从源码构建](https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login) | ② [从 Releases 安装](https://github.com/kisara115522/Skydive-Mobile/releases) |
+| --- | --- | --- |
+| Mac · Apple Silicon，macOS 14+ | 运行 `./mac/build.sh`，打开生成的 PKG | 打开 DMG，双击里面的 PKG |
+| Android 10+ | 在 `android` 目录运行 `./gradlew :app:assembleDebug` | 在手机上打开 APK |
+| iPhone · iOS 17+ | 在 Xcode 打开 `ios/DiveRelay.xcodeproj`，选中 iPhone 运行 | 用 Xcode 安装签名包含本机的开发版 IPA |
 
-<p align="center">
-  <img src="assets/android.png" height="422" alt="Android pairing screen">
-  &nbsp;&nbsp;
-  <img src="assets/iphone.png" height="422" alt="iPhone pairing screen">
-</p>
+**装好 Mac 主机，再选一部手机。** 要使用图文教程、底部说话按钮和原地重连，请从 `feature/in-app-mac-login` 分支构建。首批安装包准备中，想现在体验可直接从源码构建。
 
-## Mac menu bar app
+<details>
+<summary><strong>展开源码构建步骤</strong></summary>
 
-<p align="center"><img src="assets/mac.png" width="428" alt="Skydive Mobile host settings on Mac"></p>
-
-[Mac 安装和使用说明](mac/README.md) · [iPhone 使用说明](ios/README.md)
-
-The Apple Silicon installer contains the menu bar app, its private runtime, and an optional Core Audio device called **Skydive Mobile Mic**. The driver is developed in this repository and requires an administrator and a restart. You can skip it when testing screen sharing and audio levels. No separate BlackHole install is needed for the bundled route.
-
-To build a local test package, clone this repo on an Apple Silicon Mac and run `./mac/build.sh` with Xcode command line tools and [uv](https://docs.astral.sh/uv/). The script prints the output path. Local development packages are not notarized distribution builds. You do not need Python or Xcode at runtime with the packaged app.
-
-## Quick start
-
-1. Install the Mac host, open Skydive Mobile and grant Screen Recording. The Mac must be awake and unlocked. Complete the first launch of Skydive in ChatGPT on the Mac. Use non-sensitive content while testing.
-2. Sign in to [Tailscale](https://tailscale.com/docs/features/tailscale-serve) on both devices with the same user. Enable tailnet HTTPS and MagicDNS. No public inbound port is needed.
-3. Build the native client. For [Android](android/) use JDK 21, Android SDK 37.0 and `cd android && ./gradlew :app:assembleDebug`. Install `app/build/outputs/apk/debug/app-debug.apk`. For [iPhone](ios/README.md) open `ios/DiveRelay.xcodeproj` in Xcode, select your signing team and run on the device.
-4. Select **外出 · Tailscale** and **仅测音**, then click **启动主机 → 添加手机**. In the mobile app, scan the QR code, select a saved image with **从相册识别**, or paste the complete link. Images are decoded locally. Confirm the Mac address and keep the link private.
-5. Once connected, tap **Skydive → 打开 Skydive**. Voice start/end controls require Mac Accessibility permission, an identifiable Skydive button, and for starting voice, the phone mic as the default input. Only commands from the authenticated active viewer are accepted. Review the actual screen to confirm each action.
-
-### If the Mac locks while you are away
-
-Version 0.3 adds **远程登录** (remote desktop sign-in). Screen and microphone streaming stop on lock. A paired phone can still check the Mac’s status. New enrollment is suspended. A trusted remote desktop viewer handles the actual login. This requires setup **on the Mac before leaving**.
-
-1. In the Mac host, open **远程登录** → **打开共享设置**. Turn on [Apple Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac) for your own Mac user only. Restrict access to trusted networks. Do not expose port 5900 publicly or enable a shared legacy VNC password.
-2. Use a trusted Mac-user-compatible viewer over your tailnet. On Android the app can hand off to AVNC or bVNC if installed. On iPhone configure a [saved Screens 5 connection](https://help.edovia.com/en/screens-5/features/url-schemes) first. Confirm the Mac address and authentication method in the viewer. Only the saved host name and the desktop port are needed. Never give your Mac password to Skydive Mobile.
-3. Sign in to your existing session and return. The app checks once and resumes with the microphone off. For a manual check use **检查并重连**. The saved device key answers a fresh challenge automatically.
-
-The handoff and reconnect logic were tested in simulators. The system service indicator cannot confirm account permissions, viewer compatibility, or external reachability. Test with cellular data before relying on this away from home. This flow does not handle shutdown, a sleeping host, or FileVault preboot.
-
-### Optional command-line host
-
-Use this instead of the menu bar host for development. The CLI streams and handles pairing but does not expose the Skydive menu. Install Xcode tools and uv to use it.
+在 Mac 装好 [Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)，打开「终端」运行以下命令。
 
 ```sh
-git clone https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch feature/in-app-mac-login https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
-./run.sh --list
-./run.sh --tailnet --audio meter
+./mac/build.sh
 ```
 
-### Pair once before leaving home
+终端最后的 `Package` 行会显示安装包位置。双击这个 PKG，跟随安装器完成设置。
 
-Start in **Tailscale mode** to save a Mac address reachable from cellular networks. Try a connection with Wi-Fi off before leaving. Keep the Mac awake with the host running. Only an unlocked, logged-in session can stream or run Skydive actions. The app cannot wake a sleeping Mac or enter your password.
+**Android** · 准备好 JDK 21 和 Android SDK 37.0，在仓库根目录运行以下命令。
 
-- The five-minute QR is only for adding a device. Subsequent connections sign a fresh challenge using a private key in Android Keystore or the iPhone Keychain. The Mac stores the public key. One active viewer at a time.
-- After disconnect, the host waits for the next session. Reopen the app and tap Connect. Brief drops trigger bounded retries with the microphone off. An intentional disconnect stops retries.
-- To restart without accepting new devices, use `./run.sh --tailnet --standby --audio meter` with the same hostname and port. The default is 8443. If a name fails to connect, verify the hostname resolves to the Mac's Tailscale address on the phone. Don't disable TLS verification.
-- Revoke all phones from another Mac terminal with `./run.sh --revoke-all`. This invalidates their keys and ends active streams. Stop the host with Ctrl+C. Protect the Mac device registry and LAN key in `~/Library/Application Support/Skydive Mobile/`.
-- For same-network testing, use `./run.sh --lan` or specify `--lan 192.168.1.2`. Scan only your own Mac's QR. It includes the SHA-256 fingerprint of the Mac's local certificate, verified inside the app. Changing the LAN address or certificate requires fresh pairing. A LAN address alone won't work from outside your network.
-- [Tailscale](https://tailscale.com/docs/reference/connection-types) handles private routing and may relay traffic. The project does not operate a public rendezvous or relay service.
+```sh
+(cd android && ./gradlew :app:assembleDebug)
+```
 
-| Mac option | Behavior |
+将 `android/app/build/outputs/apk/debug/app-debug.apk` 传到手机，点开安装。
+
+**iPhone** · 打开 `ios/DiveRelay.xcodeproj`，在 DiveRelay 的 Signing & Capabilities 中选自己的团队，接上 iPhone 并按 ⌘R。[查看签名与安装步骤](ios/README.md)
+
+</details>
+
+[跟着截图完成配对](GETTING_STARTED.md) · [English setup guide](ENGLISH.md) · [Mac 主机指南](mac/README.md) · [iPhone 安装与使用](ios/README.md)
+
+## 第一次连接
+
+1. **在 Mac 上选屏幕。** 打开 Skydive Mobile，跟随「新手引导」允许录屏。在家选「同一网络」，外出选「外出 · Tailscale」。
+2. **拿起手机扫码。** Mac 点「启动主机 → 添加手机」。用手机上的 Skydive Mobile 扫码，看到桌面就配好了。下次点「连接 Mac」。
+3. **和 Skydive 说话。** 先用「仅测音」看音量变化，再按[语音设置图解](GETTING_STARTED.md#让-skydive-听见你)切到手机麦克风。手机点「Skydive → 开始监听」，按住底部按钮说话。
+
+<p align="center">
+  <img src="assets/android.png" height="374" alt="Android 扫描配对码和图文教程入口">
+  &nbsp;&nbsp;
+  <img src="assets/iphone.png" height="374" alt="iPhone 扫码配对和图文教程入口">
+</p>
+
+## 横过手机，把桌面看清楚
+
+横屏时工具栏自动收起，半透明的说话按钮留在底部中央。双击放大，拖动查看细节，轻点画面就能找回工具栏。
+
+<p align="center"><img src="assets/landscape.png" width="720" alt="横屏播放器，底部居中的常驻说话按钮"></p>
+
+| 想做什么 | 怎么操作 |
 | --- | --- |
-| `--audio off` | View only |
-| `--audio meter` | Show input level on the phone, without playing or forwarding audio |
-| `--audio mobile` | Write to the bundled Skydive Mobile Mic after installing the driver |
-| `--audio blackhole` | Optional compatibility with an existing BlackHole 2ch device |
-| `--display 2` | Select an ID printed by `--list` |
-| `--width 1280 --mbps 6` | Reduce load on constrained links. Default width 1920, target 12 Mbps, aspect ratio preserved |
+| 看另一块显示器 | Mac 停止主机，在「共享屏幕」换屏后重新启动 |
+| 点一下桌面 | Mac 允许桌面点击，手机点「操控」。完成后点「退出操控」 |
+| 结束语音 | 松手停止送音，再点「Skydive → 结束监听」 |
+| 在外面连接 | 用 [Tailscale 私网配对](GETTING_STARTED.md#在外面使用)，Mac 保持唤醒 |
+| 观看时断线 | 画面会停在最后一帧。点「重新连接」继续看，或点「返回首页」退出 |
+| Mac 已锁屏 | 提前开启[屏幕共享](mac/README.md#锁屏后远程登录)，从手机登录当前桌面 |
 
-### Try voice control after the meter works
-
-With the driver installed, stop the host, select **手机麦克风**, and restart the host. Switch Mac Sound **input** to **Skydive Mobile Mic** and keep **output** on your usual speakers or headphones. You can opt into automatic input switching in settings. This may affect other apps.
-
-Reconnect with your saved device. Check Skydive's microphone and try a harmless instruction in a disposable document. Confirm the physical Mac microphone cannot hear you. End listening before restoring the previous input. The driver has passed isolated plug-in tests, but real HAL loading and voice control must still be verified on the target Mac.
-
-**Releasing the phone button only ends phone audio.** End listening and cancel any running actions separately on the Mac. Skydive can continue to use time while listening in silence. Ctrl+C ends the bridge. If the Mac is unattended, stay in meter mode until you have tested recovery.
-
-### Transport and privacy
-
-- ScreenCaptureKit → VideoToolbox H.264 → secure WebSocket → Android MediaCodec or iOS AVSampleBufferDisplayLayer. In-flight frames are bounded. The host requests a fresh keyframe after skipping dependent frames.
-- Audio uses 10 ms packets of 48 kHz mono PCM. Press IDs, sequence numbers, recent heartbeat tokens and a short playback buffer limit stale audio. No remote keyboard, shell, automatic permission approval, or persistent recording.
-- The host checks the Tailscale identity in Serve mode. A trusted LAN HTTPS endpoint also works with `--hostname mac.example.org --bind <LAN_IP> --cert <chain.pem> --key <private.key>`. Without HTTPS the server binds only to loopback. Both mobile clients use the same native WebSocket protocol.
-- These protections apply to the bridge. Skydive separately processes your screen and microphone under your ChatGPT account.
-
-### Android USB test
-
-Use a trusted Android development device with USB debugging enabled. Run `adb reverse tcp:8443 tcp:8443`, then `./run.sh --usb --audio meter`. Scan the loopback QR in Skydive Mobile. Only loopback is allowed without TLS. When finished, stop the host and run `adb reverse --remove tcp:8443`.
+配对后，关闭主机窗口就可以离开。Mac 菜单栏的双箭头会显示连接状态，绿点表示正在共享画面，橙点表示正在接收手机语音。
