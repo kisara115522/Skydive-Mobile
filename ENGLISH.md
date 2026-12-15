@@ -1,9 +1,9 @@
 <p align="center">
-  <a href="#product-demo"><picture><source media="(max-width: 700px)" srcset="assets/readme/hero-en-mobile.webp"><img src="assets/readme/hero-en.webp" width="100%" alt="Skydive Mobile · Your Mac desktop on Android. Tap to control. Hold to talk."></picture></a>
+  <a href="#product-demo"><picture><source media="(max-width: 700px)" srcset="assets/readme/hero-en-mobile.webp"><img src="assets/readme/hero-en.webp" width="100%" alt="Skydive Mobile · Your Mac desktop on Android. Move the pointer. Talk hands-free."></picture></a>
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; <a href="RELEASE_NOTES.en.md"><img src="assets/readme/release.svg" height="22" alt="Release v0.4.3"></a> <a href="LICENSE"><img src="assets/readme/license.svg" height="22" alt="MIT License"></a><br>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; <a href="RELEASE_NOTES.en.md"><img src="assets/readme/release.svg" height="22" alt="Release v0.4.4"></a> <a href="LICENSE"><img src="assets/readme/license.svg" height="22" alt="MIT License"></a><br>
   <a href="#product-demo">Demo</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.en.md">Setup</a> &nbsp;·&nbsp; <a href="#let-your-agent-install-skydive-mobile">Agent&nbsp;install</a> &nbsp;·&nbsp; <a href="#build-from-source">Source</a>
 </p>
 
@@ -16,7 +16,7 @@
 Download the Mac host for Apple silicon and the Android app, or [build from source](#build-from-source).
 
 <p align="center">
-  <a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg"><picture><source media="(max-width: 700px)" srcset="assets/readme/mac-en-mobile.webp"><img src="assets/readme/mac-en.webp" width="48%" alt="Download the Mac host · Apple silicon · macOS 14+ · PKG"></picture></a>&nbsp;&nbsp;<a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk"><picture><source media="(max-width: 700px)" srcset="assets/readme/android-en-mobile.webp"><img src="assets/readme/android-en.webp" width="48%" alt="Download the Android app · Android 10+ · APK"></picture></a>
+  <a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Mac-arm64.pkg"><picture><source media="(max-width: 700px)" srcset="assets/readme/mac-en-mobile.webp"><img src="assets/readme/mac-en.webp" width="48%" alt="Download the Mac host · Apple silicon · macOS 14+ · PKG"></picture></a>&nbsp;&nbsp;<a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Android.apk"><picture><source media="(max-width: 700px)" srcset="assets/readme/android-en-mobile.webp"><img src="assets/readme/android-en.webp" width="48%" alt="Download the Android app · Android 10+ · APK"></picture></a>
 </p>
 
 <p align="center">
@@ -26,11 +26,11 @@ Download the Mac host for Apple silicon and the Android app, or [build from sour
 ## Product demo
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><picture><source media="(max-width: 700px)" srcset="assets/readme/tour-en-mobile.webp"><img src="assets/readme/tour-en.webp" width="100%" alt="Product tour · Scan the pairing code, tap to click, hold to talk and reconnect in place. Open the video with sound."></picture></a>
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><picture><source media="(max-width: 700px)" srcset="assets/readme/tour-en-mobile.webp"><img src="assets/readme/tour-en.webp" width="100%" alt="Product tour · Pair your phone, control the pointer, talk to Skydive and reconnect in place. Open the video with sound."></picture></a>
 </p>
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download the video with sound</strong></a> &nbsp;·&nbsp; 24 seconds &nbsp;·&nbsp; MP4
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download the original v0.4.1 video with sound</strong></a> &nbsp;·&nbsp; 24 seconds &nbsp;·&nbsp; MP4
 </p>
 
 <details>
@@ -70,10 +70,12 @@ Both apps follow the system language. Use the globe on your Mac or **Language** 
 ## View and control your desktop
 
 - **See the whole display.** Turn your phone sideways to hide the toolbars. Double-tap or pinch to zoom, drag to pan and tap **Fit** to reset the view.
-- **Click from your phone.** Grant Accessibility access on the Mac, then enable **Settings → Allow clicks from paired phones**. On Android, select **Control** and tap a target. Select **Exit Control** to return to viewing.
+- **Virtual mouse.** Grant Accessibility on the Mac and enable **Allow mouse control from paired phones**. Tap **Control** and slide one finger to move the pointer. Tap anywhere to click at the pointer, or hold and slide to drag. Lift to release. Use two fingers to pan or zoom. Tap **Exit Control** to return to viewing.
 - **Resume after a drop.** Audio stops and the last frame stays visible. Tap **Reconnect** to resume in place or **Return Home** to leave.
 
 ## Talk to Skydive
+
+**Voice modes.** With Phone Mic selected, use the waveform button to switch modes. Hold the bottom button to speak and release to mute, or choose live voice and tap the mic to start. Tap again to mute. Switching modes, losing the connection or leaving the app stops audio. Each connection starts muted.
 
 Keep **Skydive Mobile Mic** selected in the Mac installer. With your phone upright, hold **Test Mic** and check the level. On the Mac, stop the host, select **Phone Mic** and start the host again. Select **Use Phone as Mac Input**. Choose **Skydive Mobile Mic** in Skydive and keep your usual speakers or headphones for output.
 
@@ -87,9 +89,11 @@ Grant Skydive Mobile Accessibility access and enable **Allow paired phones to se
 
 Confirm that listening has ended in Skydive before restoring your previous microphone. [Voice setup with screenshots](GETTING_STARTED.en.md#voice-setup)
 
+**Screenshots and recording.** At the bottom of Android Home, select **Screen capture**. Enable the paired home screen, desktop or Mac sign-in window separately. Select **Save**. Enabled pages can also appear during screen sharing.
+
 ## Remote access
 
-**Away from home.** Sign in to [Tailscale](https://tailscale.com/download) on both devices with the same account for an end-to-end encrypted connection. Follow the [Tailscale Serve setup guide](GETTING_STARTED.en.md#away-from-home), pair in **Tailscale** mode and keep your Mac awake.
+**Away from home.** Choose [Direct IP](GETTING_STARTED.en.md#away-from-home) for Tailscale or Headscale without MagicDNS. For sign-in to a locked Mac, choose Tailscale hostname mode and enable HTTPS.
 
 **When your Mac locks.** [Set up Screen Sharing](mac/README.md#sign-in-to-a-locked-mac) for your own account on a trusted network. On Android, tap **Sign In to Mac**. HD playback resumes after you unlock the desktop. Stay connected while viewing, as leaving the app or disconnecting may lock the Mac again. Revoking a phone ends its stream and built-in sign-in session. Close external viewers separately.
 
@@ -98,7 +102,7 @@ Confirm that listening has ended in Skydive before restoring your previous micro
 Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Android builds require JDK 21 and Android SDK 37.0.
 
 ```sh
-git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 (cd android && ./gradlew :app:assembleDebug)

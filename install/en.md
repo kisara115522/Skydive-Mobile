@@ -42,7 +42,7 @@ Mark each item as ready, awaiting user approval, unverified or optional. Preserv
 
 - **Desktop viewing** — Check Screen Recording on the Mac and local network access for Same Network mode.
 - **Voice and control** — Check microphone access on Android, Accessibility on the Mac, Skydive Mobile Mic and audio routing. Keep the usual speakers or headphones as output.
-- **Remote access** — When requested, check Tailscale on both devices, MagicDNS and HTTPS. Check macOS Screen Sharing only for sign-in to a locked Mac.
+- **Remote access** — Check both devices are on the same private network with the same user. Direct IP supports Tailscale and Headscale without MagicDNS. For locked sign-in choose Tailscale hostname mode, check MagicDNS and HTTPS, then Screen Sharing restricted to the user’s own account. Explain the RelayHost firewall prompt and leave the approval to the user.
 
 ## 7. Hand over to the user
 
