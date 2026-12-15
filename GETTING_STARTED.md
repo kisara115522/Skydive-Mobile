@@ -38,6 +38,10 @@
 2. 在 Mac 打开 [Tailscale DNS 控制台](https://login.tailscale.com/admin/dns)，启用 **MagicDNS**，再到 **HTTPS Certificates** 点 **Enable HTTPS**。[查看 HTTPS 设置说明](https://tailscale.com/docs/how-to/set-up-https-certificates)
 3. 在 Mac 菜单栏打开 Tailscale，确认已安装命令行工具。返回 Skydive Mobile，选「外出 · Tailscale」。
 
+**Tailscale 显示 Connected，启动主机仍提示启用 HTTPS？** 外出模式通过 [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) 提供服务，需要这台 Mac 的 HTTPS 域名。使用官方托管网络时，请在当前账号的 [DNS 控制台](https://login.tailscale.com/admin/dns) 核对 MagicDNS 和 HTTPS Certificates。[签发证书](https://tailscale.com/docs/how-to/set-up-https-certificates)后，设备域名会出现在公开的证书日志中。若名称包含敏感信息，请先改名。
+
+自建网络需确认是否支持 Serve。[Headscale](https://headscale.net/stable/about/features/) 支持 MagicDNS，暂未支持 Serve。两端在同一 Wi-Fi 时，选择「同一网络 → 启动主机 → 添加手机」。跨网使用时，将两端切换至支持 Serve 和 HTTPS 的网络后重新配对。
+
 接下来两种网络的步骤相同。选「共享屏幕」，多显示器用户选能看到 Skydive 的那一块。手机声音先选「仅测音」，再点「启动主机」。看到「等待手机连接」后，点「添加手机」。
 
 <p align="center">
@@ -119,6 +123,7 @@ Mac 会弹出一个二维码。保持窗口打开，拿起手机，打开 **Skyd
 | 在 Dock 找不到主机 | 点菜单栏右上角的双箭头，或从「应用程序」重新打开 Skydive Mobile |
 | 手机显示 Mac 正忙 | 先断开另一部手机，稍等片刻再连接 |
 | 一直等画面，或经常断线 | 核对 Mac 已唤醒、主机在运行、显示器仍连接。网络波动时先结束监听，停止主机，进入「设置 → 串流宽度」选 1280，再启动 |
+| 请先连接 Tailscale 并启用 HTTPS | 在 Mac 上确认 Tailscale 已连接。若已显示 Connected，请[检查 HTTPS 与 Serve 支持](#在外面使用)，再点击「启动主机」 |
 | 在家能看，出门连不上 | 两端确认 Tailscale 已连接。如果原来选的是「同一网络」，改用「外出 · Tailscale」启动主机并重新扫码 |
 | 配对码过期或更换了网络地址 | Mac 重新点「添加手机」。Android 进「管理配对」，扫新码 |
 | 测音时音量一直为零 | 在手机「图文教程」进入麦克风步骤，打开本机设置，允许麦克风。回到 App 后重新按住 |

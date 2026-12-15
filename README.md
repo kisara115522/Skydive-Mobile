@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; | &nbsp; <a href="#product-demo">Demo</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.en.md">Setup guide</a> &nbsp;·&nbsp; <a href="#let-your-agent-install-skydive-mobile">Agent install</a> &nbsp;·&nbsp; <a href="#build-from-source">Build from source</a>
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> &nbsp; <a href="RELEASE_NOTES.en.md"><img src="assets/readme/release.svg" height="22" alt="Release v0.4.3"></a> <a href="LICENSE"><img src="assets/readme/license.svg" height="22" alt="MIT License"></a><br>
+  <a href="#product-demo">Demo</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.en.md">Setup</a> &nbsp;·&nbsp; <a href="#let-your-agent-install-skydive-mobile">Agent&nbsp;install</a> &nbsp;·&nbsp; <a href="#build-from-source">Source</a>
 </p>
 
 <p align="center">
@@ -12,14 +13,14 @@
 
 ## Get the apps
 
-Install the Mac host (Apple silicon) and Android app from [v0.4.3](RELEASE_NOTES.en.md), or [build both from source](#build-from-source).
+Download the Mac host for Apple silicon and the Android app, or [build from source](#build-from-source).
 
 <p align="center">
   <a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg"><picture><source media="(max-width: 700px)" srcset="assets/readme/mac-en-mobile.webp"><img src="assets/readme/mac-en.webp" width="48%" alt="Download the Mac host · Apple silicon · macOS 14+ · PKG"></picture></a>&nbsp;&nbsp;<a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk"><picture><source media="(max-width: 700px)" srcset="assets/readme/android-en-mobile.webp"><img src="assets/readme/android-en.webp" width="48%" alt="Download the Android app · Android 10+ · APK"></picture></a>
 </p>
 
 <p align="center">
-  <a href="RELEASE_NOTES.en.md#verify-your-download">Verify downloads</a> &nbsp;·&nbsp; <a href="LICENSE">MIT License</a> &nbsp;·&nbsp; iOS <strong>Coming soon</strong>
+  <a href="RELEASE_NOTES.en.md#verify-your-download">Verify downloads</a> &nbsp;·&nbsp; iOS&nbsp;<strong>Coming soon</strong>
 </p>
 
 ## Product demo
@@ -88,7 +89,7 @@ Confirm that listening has ended in Skydive before restoring your previous micro
 
 ## Remote access
 
-**Away from home.** Sign in to [Tailscale](https://tailscale.com/download) on both devices with the same account for an end-to-end encrypted connection. Enable MagicDNS and HTTPS, pair in **Tailscale** mode and keep your Mac awake.
+**Away from home.** Sign in to [Tailscale](https://tailscale.com/download) on both devices with the same account for an end-to-end encrypted connection. Follow the [Tailscale Serve setup guide](GETTING_STARTED.en.md#away-from-home), pair in **Tailscale** mode and keep your Mac awake.
 
 **When your Mac locks.** [Set up Screen Sharing](mac/README.md#sign-in-to-a-locked-mac) for your own account on a trusted network. On Android, tap **Sign In to Mac**. HD playback resumes after you unlock the desktop. Stay connected while viewing, as leaving the app or disconnecting may lock the Mac again. Revoking a phone ends its stream and built-in sign-in session. Close external viewers separately.
 

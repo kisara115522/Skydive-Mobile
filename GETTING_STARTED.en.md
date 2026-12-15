@@ -40,6 +40,10 @@ To use your phone over cellular or a different Wi-Fi network, choose **Tailscale
 2. In the [Tailscale DNS console](https://login.tailscale.com/admin/dns), enable **MagicDNS**. Under **HTTPS Certificates**, select **Enable HTTPS**. [Tailscale HTTPS setup](https://tailscale.com/docs/how-to/set-up-https-certificates)
 3. Check that the Mac has the [Tailscale command-line tool](https://tailscale.com/docs/reference/tailscale-cli). Choose **Tailscale** in Skydive Mobile. The host reads its current HTTPS hostname from Tailscale when it starts.
 
+**Connected, but the host still asks for HTTPS?** Skydive Mobile uses [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) and needs an HTTPS name for this Mac. On a Tailscale-managed network, check [MagicDNS and HTTPS Certificates](https://tailscale.com/docs/how-to/set-up-https-certificates) for the active account. When a certificate is issued, the device’s DNS name appears in a public certificate log. Rename the device first if its name is sensitive.
+
+If you use a self-hosted network, check whether it supports Serve. [Headscale](https://headscale.net/stable/about/features/) supports MagicDNS but lacks Serve. On the same Wi-Fi, choose **Same Network → Start Host → Add Phone**. For remote access, connect both devices to a network with Serve and HTTPS, then pair again.
+
 ### Start the host
 
 Select the **Display** that shows Skydive. For **Phone audio**, choose **Meter**, the first option. Click **Start Host**, then **Add Phone** when the status changes to **Waiting for phone**.
@@ -131,6 +135,7 @@ Switching to another app stops the stream. Returning from a live session prompts
 | No host in the Dock | Click the double chevron in the menu bar or open Skydive Mobile from Applications. |
 | Mac busy | Tap **Disconnect** on the other phone, then connect again. |
 | No picture or repeated drops | Check the Mac is awake, the host is running and the display is connected. End listening, stop the host and choose **Settings → Video width → 1280** before restarting the host. |
+| Connect Tailscale and enable HTTPS | Check that Tailscale is connected on the Mac. If connected, [check HTTPS and Serve support](#away-from-home), then start the host again. |
 | Works at home only | Connect Tailscale on both devices. If you paired on the local network, switch the host to **Tailscale** and scan a fresh code. |
 | Expired code or changed address | Select **Add Phone** on the Mac. On Android, open **Manage Pairing** and scan the new code. |
 | The meter stays at zero | Open the microphone step in the Android **Setup Guide**. Open app settings, select **Permissions → Microphone → Allow only while using the app**, then try again. |

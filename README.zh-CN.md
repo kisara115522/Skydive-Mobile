@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong> &nbsp; | &nbsp; <a href="#产品演示">产品演示</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.md">图文教程</a> &nbsp;·&nbsp; <a href="#让你的agent安装">Agent 安装</a> &nbsp;·&nbsp; <a href="#从源码构建">从源码构建</a>
+  <a href="README.md">English</a> · <strong>简体中文</strong> &nbsp; <a href="RELEASE_NOTES.zh-CN.md"><img src="assets/readme/release.svg" height="22" alt="版本 v0.4.3"></a> <a href="LICENSE"><img src="assets/readme/license.svg" height="22" alt="MIT 开源许可"></a><br>
+  <a href="#产品演示">演示</a> &nbsp;·&nbsp; <a href="GETTING_STARTED.md">教程</a> &nbsp;·&nbsp; <a href="#让你的agent安装">Agent&nbsp;安装</a> &nbsp;·&nbsp; <a href="#从源码构建">源码</a>
 </p>
 
 <p align="center">
@@ -12,14 +13,14 @@
 
 ## 获取应用
 
-下载 [v0.4.3](RELEASE_NOTES.zh-CN.md) 的 Mac 主机（Apple 芯片）与 Android 客户端，或[从源码构建两端应用](#从源码构建)。
+下载 Mac 主机（Apple 芯片）与 Android 客户端，或[从源码构建两端应用](#从源码构建)。
 
 <p align="center">
   <a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg"><picture><source media="(max-width: 700px)" srcset="assets/readme/mac-zh-mobile.webp"><img src="assets/readme/mac-zh.webp" width="48%" alt="下载 Mac 主机 · Apple 芯片 · macOS 14+ · PKG"></picture></a>&nbsp;&nbsp;<a href="https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk"><picture><source media="(max-width: 700px)" srcset="assets/readme/android-zh-mobile.webp"><img src="assets/readme/android-zh.webp" width="48%" alt="下载 Android 客户端 · Android 10+ · APK"></picture></a>
 </p>
 
 <p align="center">
-  <a href="RELEASE_NOTES.zh-CN.md#验证下载文件">验证下载文件</a> &nbsp;·&nbsp; <a href="LICENSE">MIT 开源许可</a> &nbsp;·&nbsp; iOS <strong>Coming soon</strong>
+  <a href="RELEASE_NOTES.zh-CN.md#验证下载文件">验证下载文件</a> &nbsp;·&nbsp; iOS&nbsp;<strong>Coming soon</strong>
 </p>
 
 ## 产品演示
@@ -88,7 +89,7 @@ https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/install/zh.md
 
 ## 远程访问
 
-**外出连接。** 在 Mac 和 Android 上登录同一 [Tailscale](https://tailscale.com/download) 账号，启用 MagicDNS 和 HTTPS，选择「外出 · Tailscale」配对，即可通过端到端加密连接访问桌面。使用期间请保持 Mac 唤醒。
+**外出连接。** 在 Mac 和 Android 上登录同一 [Tailscale](https://tailscale.com/download) 账号，按图文教程[配置 Tailscale Serve](GETTING_STARTED.md#在外面使用)，选择「外出 · Tailscale」配对，即可通过端到端加密连接访问桌面。使用期间请保持 Mac 唤醒。
 
 **锁屏登录。** 在受信任的网络内为本人账户[配置系统屏幕共享](mac/README.zh-CN.md#锁屏后远程登录)，在手机上选择「在 App 内登录 Mac」。解锁后自动恢复高清画面。观看期间请保持连接，断开或切到后台可能使 Mac 重新锁屏。撤销配对会结束串流和内置登录会话，外部查看器需单独断开。
 
