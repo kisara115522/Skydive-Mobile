@@ -25,7 +25,8 @@ public final class MainActivity extends Activity {
     TextView connectButton;
     boolean connecting,homeKnown,homeLocked;
     SurfaceView surface;
-    TextView help,status,details,talk,rotate,modeText;
+    TextView help,status,details,talk,rotate,modeText,operate;
+    boolean controlling;
     Link link;
     MacLoginDialog desktop;
     String verifiedOrigin;
@@ -118,7 +119,7 @@ public final class MainActivity extends Activity {
     }
     void showHome(String error) {
         ++screenId;
-        live=false;pressed=false;audio="off";width=16;height=10;
+        live=false;pressed=false;controlling=false;audio="off";width=16;height=10;
         ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
@@ -479,6 +480,18 @@ public final class MainActivity extends Activity {
         var b=new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.BOTTOM);
         b.setMargins(dp(14),0,dp(14),dp(24));root.addView(bottom,b);
         x=y=.5;z=1;chrome=true;
+        operate=button("操控",false,v->{
+            if(!controlling && (link==null || !link.canClick())){
+                toast("请在 Mac 主机「设置」允许已配对手机点击共享屏幕");
+                return;
+            }
+            release();
+            setControl(!controlling);
+            bars(!controlling);
+        });
+        var o=new FrameLayout.LayoutParams(WRAP,dp(44),Gravity.BOTTOM|Gravity.START);
+        o.setMargins(dp(16),0,0,dp(104));
+        root.addView(operate,o);
         gestures();
         layoutVideo();
     }
@@ -533,6 +546,7 @@ public final class MainActivity extends Activity {
                 audio=mode;
                 if(!live)return;
                 boolean enabled=!mode.equals("off");
+                if(controlling && (link==null || !link.canClick()))setControl(false);
                 boolean hasMenu=link!=null && link.canControl();
                 status.setText(hasMenu ? (active?"送音中 ▾":"Skydive ▾") :
                         "●  "+(active?"正在送音":mode.equals("meter")?"仅测音":enabled?"已连接":"仅观看"));
@@ -571,9 +585,17 @@ public final class MainActivity extends Activity {
         styleTalk();
         bars(!landscape,false);
     }
+    void setControl(boolean enabled){
+        controlling=enabled;
+        operate.setText(enabled?"退出操控":"操控");
+        operate.setTextColor(enabled?DARK:WHITE);
+        operate.setBackground(bg(enabled?MINT:0xbb17232a,18));
+        operate.setVisibility(chrome || controlling ? View.VISIBLE:View.GONE);
+    }
     void bars(boolean visible){bars(visible,true);}
     void bars(boolean visible,boolean animate){
         chrome=visible;
+        operate.setVisibility(visible || controlling ? View.VISIBLE:View.GONE);
         ui.removeCallbacks(hide);
         for(View bar:new View[]{top,bottom}){
             bar.animate().cancel();
@@ -597,6 +619,9 @@ public final class MainActivity extends Activity {
         placeTalk();
         rotate.setText(wide()?"竖屏":"横屏");
         int inset=dp(wide()?42:14);
+        FrameLayout.LayoutParams o=(FrameLayout.LayoutParams)operate.getLayoutParams();
+        o.leftMargin=inset;
+        operate.setLayoutParams(o);
         for(View bar:new View[]{top,bottom}){
             FrameLayout.LayoutParams q=(FrameLayout.LayoutParams)bar.getLayoutParams();
             q.leftMargin=q.rightMargin=inset;bar.setLayoutParams(q);
@@ -628,7 +653,15 @@ public final class MainActivity extends Activity {
         zoom.setQuickScaleEnabled(false);
         var g=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
-            public boolean onSingleTapConfirmed(MotionEvent e){if(live)bars(!chrome);return true;}
+            public boolean onSingleTapConfirmed(MotionEvent e){
+                if(!live || pressed)return true;
+                double px=(e.getX()-surface.getLeft())/surface.getWidth();
+                double py=(e.getY()-surface.getTop())/surface.getHeight();
+                if(controlling && px>=0 && px<=1 && py>=0 && py<=1){
+                    if(link!=null)link.click(px,py);
+                } else bars(!chrome);
+                return true;
+            }
             public boolean onDoubleTap(MotionEvent e) {
                 if(z>1.05)setView(.5,.5,1);
                 else setView(.5+(e.getX()-root.getWidth()/2.)/surface.getWidth(),
@@ -649,7 +682,11 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(focus);
         if(!focus)release();else if(live)immersive(true);
     }
-    @Override protected void onPause(){foreground=false;release();super.onPause();}
+    @Override protected void onPause(){
+        foreground=false;release();
+        if(live && controlling)setControl(false);
+        super.onPause();
+    }
     @Override protected void onResume(){
         super.onResume();foreground=true;
         if(connecting && link!=null && link.hasFrame())new Listener(screenId).firstFrame();

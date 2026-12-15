@@ -44,9 +44,14 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private int fps, serial;
     private final Pairing pairing;
     private boolean challenged,ready;
-    private volatile boolean control;
-    private volatile long busyUntil=0;
+    private volatile boolean control,clicks;
     boolean hasFrame(){return first==0 && !closed;}
+    boolean canClick(){return clicks && hasFrame();}
+    void click(double x,double y){
+        if(!canClick() || press!=0 || now()-last>300 || !(x>=0 && x<=1 && y>=0 && y<=1))return;
+        socket.send("{\"type\":\"click\",\"x\":"+x+",\"y\":"+y+",\"beacon\":"+beacon+"}");
+    }
+    private volatile long busyUntil=0;
     boolean canControl() { return control && first==0 && !closed; }
     void skydive(String action) {
         if(!canControl() || now()-last>300 || now()<busyUntil) {
@@ -107,6 +112,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     beacon=j.getInt("beacon");
                     mode=j.getString("mode");
                     control=j.optBoolean("skydive",false);
+                    clicks=j.optBoolean("clicks",false);
                     ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+press+"}");
                     if (last-fpsTime>=1000) {
                         fps=(int)Math.round(frames.getAndSet(0)*1000.0/(last-fpsTime));
