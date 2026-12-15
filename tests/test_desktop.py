@@ -135,6 +135,24 @@ class Controls(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(emit.call_count,1)
 
     @patch("desktop.emit")
+    async def test_each_shortcut_is_one_explicit_command(self,emit):
+        s=self.session
+        s.video.frames=1
+        for action in ("listen","end","shortcut"):
+            beacon=s.voice.tick()
+            s.last_action=0
+            raw=json.dumps(dict(type="skydive",action=action,beacon=beacon))
+            s.receive(raw)
+            s.receive(raw)
+            emit.assert_called_once()
+            self.assertEqual(emit.call_args.kwargs["action"],action)
+            self.actions.finish(emit.call_args.kwargs["request"],True,"sent")
+            emit.reset_mock()
+        s.last_action=0
+        s.receive(json.dumps(dict(type="skydive",action="cmd+shift+.",beacon=s.voice.tick())))
+        emit.assert_not_called()
+
+    @patch("desktop.emit")
     async def test_no_retry_and_no_cross_session_response(self,emit):
         s=self.session
         self.actions.request(s,"listen")

@@ -18,6 +18,8 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 uv sync --frozen --group mac --python 3.13 --quiet
 python="$PWD/.venv/bin/python"
 "$python" -m unittest discover -s tests -q
+xcrun swiftc -parse-as-library -warnings-as-errors mac/App/VoiceControl.swift mac/Tests/VoiceControlTest.swift -o "$work/check-voice"
+"$work/check-voice"
 signer="${APP_SIGN_ID:--}"
 sign_options=(--force --sign "$signer" --timestamp=none)
 freeze_options=()

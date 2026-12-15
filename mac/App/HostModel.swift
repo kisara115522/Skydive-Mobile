@@ -273,38 +273,31 @@ final class HostModel: ObservableObject {
                let line=String(data:bytes,encoding:.utf8) {send(line)}
         }
         guard !locked && !asleep else {respond((false,"Mac 已锁定，请先完成系统登录。"));return}
-        if request != nil && (!allowActions || !streaming || active.isEmpty || !online) {
-            respond((false,"Mac 未允许操作，或画面还未就绪。"));return
+        if request != nil {
+            guard allowActions else {respond((false,"请在 Mac 主机「设置」允许手机使用 Skydive 快捷键。"));return}
+            guard online,streaming,!active.isEmpty else {respond((false,"等待手机出现 Mac 画面后再试。"));return}
         }
-        guard !commandBusy else {respond((false,"请等待上一项操作结束。"));return}
-        if action=="listen" || action=="shortcut" {
-            guard mode=="mobile" else {
-                respond((false,"请停止 Mac 主机，在「手机声音」选择「手机麦克风」后重新启动主机。"));return
+        guard !commandBusy else {respond((false,"正在打开 Skydive，请稍候。"));return}
+        if let shortcut=VoiceShortcut(action:action) {
+            // Always allow the user to stop even after the input or audio mode changes.
+            if shortcut == .listen {
+                guard mode=="mobile" else {
+                    respond((false,"在 Mac 停止主机，选择「手机麦克风」后再启动主机。"));return
+                }
+                guard AudioDevices.current==AudioDevices.micUID else {
+                    respond((false,"在 Mac 主机点「将 Mac 声音输入切换到手机」。"));return
+                }
             }
-            guard AudioDevices.current==AudioDevices.micUID else {
-                respond((false,"请在 Mac 主机点「将 Mac 声音输入切换到手机」。"));return
-            }
+            respond(Sky.sendVoiceShortcut(shortcut))
+            return
         }
+        guard action=="open" else {respond((false,"请更新手机和 Mac 上的 Skydive Mobile。"));return}
         commandBusy=true
         Task {
             defer {commandBusy=false}
             if locked || asleep {return}
             if request != nil && (startingID != id || !online || active != device || !allowActions) {return}
-            switch action {
-            case "open": respond(await Sky.launch())
-            case "shortcut": respond(Sky.optionSpace())
-            case "listen","end":
-                if action=="listen", !Sky.panelVisible {
-                    let result=await Sky.launch()
-                    guard result.0 else {respond(result);return}
-                    guard startingID==id, online, active==device, !locked, !asleep,
-                          streaming, allowActions, AudioDevices.current==AudioDevices.micUID else {
-                        respond((false,"连接或输入设备已变化，请重新确认。"));return
-                    }
-                }
-                respond(await Sky.voice(start:action=="listen"))
-            default: respond((false,"不支持此操作。"))
-            }
+            respond(await Sky.launch())
         }
     }
 
