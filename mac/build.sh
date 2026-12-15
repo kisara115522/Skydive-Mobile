@@ -84,6 +84,9 @@ package_component host /Applications Host
 package_component mic /Library/Audio/Plug-Ins/HAL MicDriver
 pkg_options=()
 if [[ -n "${PKG_SIGN_ID:-}" ]]; then pkg_options+=(--sign "$PKG_SIGN_ID" --timestamp); fi
+if grep -Eq 'RequireRestart|RequireShutdown' mac/distribution.xml; then
+  echo "Unexpected restart requirement"; exit 1
+fi
 productbuild --distribution mac/distribution.xml --resources mac/Installer \
     --package-path "$work/packages" "${pkg_options[@]}" "$product"
 if [[ -n "${NOTARY_PROFILE:-}" && -n "${PKG_SIGN_ID:-}" ]]; then

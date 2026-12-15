@@ -172,7 +172,7 @@ struct Dashboard:View {
         }.disabled(model.started).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
         if model.mode=="mobile" {
             if !model.hasMic {
-                Text("未检测到 Skydive Mobile Mic。请通过完整安装包装入驱动，重启 Mac 后再试。").foregroundStyle(coral)
+                DriverHelp(model:model)
             } else if !model.usingMic {
                 Button("将 Mac 声音输入切换到手机") {model.changeInput()}.buttonStyle(ActionStyle())
             } else {

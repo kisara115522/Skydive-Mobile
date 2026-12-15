@@ -127,7 +127,8 @@ struct SetupGuide: View {
     private var microphone: some View {
         Group {
             Text("竖起手机，点「按住测音」。授权后再按住说句话，看到音量变化就可以切换输入。")
-            status(model.hasMic ? "已安装 Skydive Mobile Mic" : "用完整安装包装入 Skydive Mobile Mic，重启 Mac",model.hasMic)
+            status(model.hasMic ? "已安装 Skydive Mobile Mic" : "等待识别 Skydive Mobile Mic",model.hasMic)
+            if !model.hasMic {DriverHelp(model:model)}
             status("主机使用「手机麦克风」",model.online && model.mode=="mobile")
             if model.started && model.mode != "mobile" {
                 Button("停止主机，准备切换") { stop() }.buttonStyle(ActionStyle()).disabled(!model.online)
@@ -173,6 +174,52 @@ struct SetupGuide: View {
             Button("设置远程登录") { leave(3) }.buttonStyle(ActionStyle())
             Text("在「设置」还能打开登录时启动、自动切换声音输入，或调整画质。")
             Button("打开主机设置") { leave(2) }.buttonStyle(ActionStyle())
+        }
+    }
+}
+
+struct DriverHelp: View {
+    @ObservedObject var model: HostModel
+    @State private var confirming=false
+    @State private var refreshing=false
+    private var installed:Bool {
+        FileManager.default.fileExists(atPath:"/Library/Audio/Plug-Ins/HAL/SkydiveMobileMic.driver/Contents/MacOS/SkydiveMic")
+    }
+    var body:some View {
+        if installed {
+            Button(refreshing ? "正在检测麦克风…" : "刷新音频服务") {
+                model.refresh()
+                if !model.hasMic {confirming=true}
+            }.disabled(model.started || refreshing)
+            .alert("刷新 Mac 音频服务？",isPresented:$confirming) {
+                Button("取消",role:.cancel){}
+                Button("刷新"){refreshAudio()}
+            } message:{Text("所有应用的音频会短暂中断。请先结束监听和通话，再确认管理员授权。")}
+        } else {
+            Text("打开 Mac 安装包，在「自定」中勾选 Skydive Mobile Mic，安装后点击「重新检查」。")
+        }
+    }
+    private func refreshAudio() {
+        guard installed, !model.started, !model.hasMic, !refreshing else {return}
+        refreshing=true
+        Task {
+            defer {refreshing=false}
+            let ok=await Task.detached {
+                let p=Process()
+                p.executableURL=URL(fileURLWithPath:"/usr/bin/osascript")
+                p.arguments=["-e",#"do shell script "/bin/launchctl kickstart -k system/com.apple.audio.coreaudiod" with administrator privileges"#]
+                p.standardError=FileHandle.nullDevice
+                p.standardOutput=FileHandle.nullDevice
+                do {try p.run();p.waitUntilExit();return p.terminationStatus==0} catch {return false}
+            }.value
+            if ok {
+                for _ in 0..<10 {
+                    try? await Task.sleep(nanoseconds:500_000_000)
+                    if AudioDevices.lookup(AudioDevices.micUID) != nil {break}
+                }
+            }
+            model.refresh()
+            model.note=model.hasMic ? "Skydive Mobile Mic 已就绪。" : "请在「声音设置 → 输入」检查 Skydive Mobile Mic，随后点「重新检查」。"
         }
     }
 }

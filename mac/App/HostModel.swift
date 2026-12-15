@@ -174,7 +174,7 @@ final class HostModel: ObservableObject {
         error="";note=""
         guard !asleep else {error="请先唤醒这台 Mac。";return}
         guard readyForScreen else {error="请先允许屏幕录制，并按系统提示重新打开应用。";return}
-        guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请安装驱动并重启，或选择仅测音。";return}
+        guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。";return}
         guard currentScreen=="main" || screens[currentScreen] != nil else {error="所选显示器已断开，请重新选择。";return}
         let process=Process()
         process.executableURL=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RelayHost.app/Contents/MacOS/RelayHost")

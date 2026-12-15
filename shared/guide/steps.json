@@ -2,7 +2,7 @@
   {
     "title":"先在 Mac 上允许录屏",
     "image":"step-0",
-    "body":"从 GitHub Releases 下载 Mac PKG 和 Android APK，先在 Mac 双击 PKG。若提示无法验证开发者，先核实来源和文件完整性，再到「系统设置 → 隐私与安全性」点「仍要打开」。想用手机说话，勾选 Skydive Mobile Mic，保存工作并重启 Mac。\n\n打开「应用程序 → Skydive Mobile」，点「允许屏幕录制」。在系统设置里打开 Skydive Mobile，若提示「退出并重新打开」，只需重开 App。以后从菜单栏双箭头进入。",
+    "body":"从 GitHub Releases 下载 Mac PKG 和 Android APK，先在 Mac 双击 PKG。若提示无法验证开发者，先核实来源和文件完整性，再到「系统设置 → 隐私与安全性」点「仍要打开」。想用手机说话，保留勾选 Skydive Mobile Mic，安装后直接打开应用。\n\n打开「应用程序 → Skydive Mobile」，点「允许屏幕录制」。在系统设置里打开 Skydive Mobile，若提示「退出并重新打开」，只需重开 App。以后从菜单栏双箭头进入。",
     "actions":["source","releases"]
   },
   {
