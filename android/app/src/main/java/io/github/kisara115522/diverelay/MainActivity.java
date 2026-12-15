@@ -20,7 +20,10 @@ public final class MainActivity extends Activity {
     static final int MATCH=-1, WRAP=-2;
     final Handler ui=new Handler(Looper.getMainLooper());
     FrameLayout root;
-    LinearLayout home,top,bottom;
+    LinearLayout home,top,bottom,actions;
+    ScrollView landing;
+    TextView connectButton;
+    boolean connecting,homeKnown,homeLocked;
     SurfaceView surface;
     TextView help,status,details,talk,rotate,modeText;
     Link link;
@@ -35,10 +38,10 @@ public final class MainActivity extends Activity {
     boolean lockNotice;
     boolean checkOnce;
     Boolean screenSharing,tailnet;
-    final Runnable retry=()->{if(wantsConnection && foreground && !live)connect(null);};
+    final Runnable retry=()->{if(wantsConnection && foreground && !live && !connecting)connect(null);};
     void cancelRetry(){wantsConnection=false;retries=0;ui.removeCallbacks(retry);}
     void scheduleRetry(){
-        if(!foreground || !wantsConnection || live || retries>=5 || Pairing.saved(this).isEmpty())return;
+        if(!foreground || !wantsConnection || live || connecting || retries>=5 || Pairing.saved(this).isEmpty())return;
         ui.removeCallbacks(retry);
         int delay=Math.min(16,1<<retries++);
         help.setText("等待 "+delay+" 秒后重连 · 点此取消");
@@ -97,7 +100,6 @@ public final class MainActivity extends Activity {
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(live && (r-l!=or-ol || b-t!=ob-ot)){
                 layoutVideo();
-                bars(true);
             }
         });
         setContentView(root);
@@ -119,20 +121,33 @@ public final class MainActivity extends Activity {
         live=false;pressed=false;audio="off";width=16;height=10;
         ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         immersive(false);
+        boolean known=!Pairing.saved(this).isEmpty();
+        boolean reuse=connecting && homeKnown==known && !homeLocked && !lockNotice;
+        connecting=false;
+        if(surface!=null){root.removeView(surface);surface=null;}
+        root.setOnTouchListener(null);
+        if(reuse) {
+            setConnecting(false);
+            help.setText(error);
+            help.setTextColor(0xffffad98);
+            return;
+        }
         root.removeAllViews();
         root.setBackgroundColor(DARK);
-        ScrollView scroll=new ScrollView(this);
-        scroll.setFillViewport(true);
-        root.addView(scroll,MATCH,MATCH);
-        boolean known=!Pairing.saved(this).isEmpty();
+        homeKnown=known;
+        homeLocked=lockNotice;
+        landing=new ScrollView(this);
+        landing.setFillViewport(true);
+        landing.setBackgroundColor(DARK);
+        root.addView(landing,MATCH,MATCH);
         if(known)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         home=box(true);
         home.setGravity(Gravity.CENTER_HORIZONTAL);
         home.setPadding(dp(28),dp(44),dp(28),dp(40));
-        scroll.addView(home,MATCH,WRAP);
+        landing.addView(home,MATCH,WRAP);
         LinearLayout brand=box(false);
         ImageView mark=new ImageView(this);
         mark.setImageResource(R.drawable.icon);
@@ -159,21 +174,24 @@ public final class MainActivity extends Activity {
             home.addView(state,lp(MATCH,WRAP,18));
         }
         home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(22),1.3f));
-        LinearLayout actions=box(true);
+        actions=box(true);
         int panelWidth=Math.min(dp(390),getResources().getDisplayMetrics().widthPixels-dp(56));
         home.addView(actions,lp(Math.max(dp(200),panelWidth),WRAP,0));
         if(known) {
             boolean canLaunch=canSignIn();
             if(canLaunch)actions.addView(button("在 App 内登录 Mac",true,v->confirmLogin()),lp(MATCH,dp(56),0));
-            actions.addView(button(lockNotice?"检查并重连":"连接 Mac",!canLaunch,v->{
+            connectButton=button(lockNotice?"检查并重连":"连接 Mac",!canLaunch,v->{
+                if(connecting){cancelConnect();return;}
                 cancelRetry();checkOnce=lockNotice;connect(null);
-            }),lp(MATCH,dp(56),canLaunch?12:0));
+            });
+            actions.addView(connectButton,lp(MATCH,dp(56),canLaunch?12:0));
             LinearLayout row=box(false);
             grow(row,button(canLaunch?"其他查看器":"远程登录",false,v->loginGuide()));gap(row,10);
             grow(row,button("管理配对",false,v->manage()));
             actions.addView(row,lp(MATCH,dp(52),12));
         } else {
-            actions.addView(button("扫描配对码",true,v->scan()),lp(MATCH,dp(56),0));
+            connectButton=button("扫描配对码",true,v->{if(connecting)cancelConnect();else scan();});
+            actions.addView(connectButton,lp(MATCH,dp(56),0));
             LinearLayout row=box(false);
             grow(row,button("从相册识别",false,v->pickImage()));gap(row,10);
             grow(row,button("粘贴链接",false,v->pasteLink()));
@@ -183,8 +201,28 @@ public final class MainActivity extends Activity {
         help.setGravity(Gravity.CENTER);
         help.setMinHeight(dp(42));
         home.addView(help,lp(MATCH,WRAP,10));
-        home.setAlpha(0f);
-        home.animate().alpha(1f).setDuration(155).start();
+    }
+
+    void setConnecting(boolean pending){
+        connectButton.setText(pending?"取消连接":homeKnown?(homeLocked?"检查并重连":"连接 Mac"):"扫描配对码");
+        for(int i=0;i<actions.getChildCount();i++){
+            View child=actions.getChildAt(i);
+            if(child==connectButton)continue;
+            child.setEnabled(!pending);
+            child.setAlpha(pending ? .5f : 1f);
+            if(child instanceof LinearLayout row) {
+                for(int j=0;j<row.getChildCount();j++)row.getChildAt(j).setEnabled(!pending);
+            }
+        }
+        help.setOnClickListener(null);
+        help.setClickable(false);
+        if(pending){help.setText("正在连接 Mac，等待画面…");help.setTextColor(MINT);}
+    }
+
+    void cancelConnect(){
+        cancelRetry();
+        if(link!=null){link.fail("已取消连接");link=null;}
+        showHome("已取消连接");
     }
 
     boolean canSignIn(){
@@ -215,7 +253,7 @@ public final class MainActivity extends Activity {
                         }
                         public void ended(String reason){
                             desktop=null;cancelRetry();
-                            if(live && link!=null)link.fail(reason);
+                            if(link!=null)link.fail(reason);
                             else showHome(reason);
                         }
                     });
@@ -345,7 +383,7 @@ public final class MainActivity extends Activity {
             .addOnFailureListener(e->help.setText("扫码服务不可用，请从相册识别或粘贴链接。"));
     }
     void connect(String raw) {
-        if(link!=null || live || isFinishing())return;
+        if(link!=null || live || connecting || isFinishing() || isDestroyed())return;
         if(raw!=null && raw.isBlank()){help.setText("请先粘贴 Mac 生成的配对链接");return;}
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         final Pairing pair;
@@ -353,13 +391,12 @@ public final class MainActivity extends Activity {
         ui.removeCallbacks(retry);
         if(raw!=null)checkOnce=false;
         wantsConnection=raw==null && !checkOnce;
-        live=true;
+        connecting=true;
+        setConnecting(true);
         int generation=++screenId;
-        root.removeAllViews();root.setBackgroundColor(Color.BLACK);
-        immersive(true);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Decode behind the opaque home screen. Keep it mounted across retries.
         surface=new SurfaceView(this);
-        root.addView(surface,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
+        root.addView(surface,0,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
         surface.getHolder().addCallback(new SurfaceHolder.Callback(){
             public void surfaceCreated(SurfaceHolder holder){
                 if(screenId!=generation || link!=null) return;
@@ -371,6 +408,16 @@ public final class MainActivity extends Activity {
                 if(screenId==generation && link!=null)link.fail("已暂停，返回后会自动重连。");
             }
         });
+    }
+
+    void showPlayer(){
+        connecting=false;
+        live=true;
+        root.removeView(landing);
+        root.setBackgroundColor(Color.BLACK);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        immersive(true);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         top=box(false);
         top.setBackground(bg(0xb6131b1e,18));
         top.setPadding(dp(10),dp(6),dp(6),dp(6));
@@ -446,10 +493,14 @@ public final class MainActivity extends Activity {
             if(desktop!=null)desktop.showAgain("Mac 仍处于锁屏状态，请在当前桌面完成登录。");
         });}
         public void firstFrame(){post(()->{
+            if(!connecting || link==null || !link.hasFrame() || !foreground)return;
+            lockNotice=false;checkOnce=false;screenSharing=null;tailnet=null;
+            wantsConnection=true;retries=0;
+            showPlayer();
             if(desktop!=null) desktop.firstFrame();
         });}
         public void size(int w,int h){
-            post(()->{width=w;height=h;layoutVideo();bars(true);});
+            post(()->{width=w;height=h;layoutVideo();});
         }
         public void finish(String reason){post(()->{
             link=null;
@@ -476,9 +527,7 @@ public final class MainActivity extends Activity {
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
                 audio=mode;
-                lockNotice=false;checkOnce=false;screenSharing=null;tailnet=null;
-                wantsConnection=true;
-                retries=0;
+                if(!live)return;
                 boolean enabled=!mode.equals("off");
                 boolean hasMenu=link!=null && link.canControl();
                 status.setText(hasMenu ? (active?"送音中 ▾":"Skydive ▾") :
@@ -521,7 +570,7 @@ public final class MainActivity extends Activity {
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration c){
         super.onConfigurationChanged(c);
-        if(live) {release();root.post(()->{if(live){layoutVideo();bars(true);}});}
+        if(live) {release();root.post(()->{if(live)layoutVideo();});}
     }
     void setView(double cx,double cy,double scale) {
         if(link==null)return;
@@ -569,16 +618,18 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){foreground=false;release();super.onPause();}
     @Override protected void onResume(){
         super.onResume();foreground=true;
-        if(loginReturn.consume(Pairing.saved(this)) && !live) {
+        if(connecting && link!=null && link.hasFrame())new Listener(screenId).firstFrame();
+        if(loginReturn.consume(Pairing.saved(this)) && !live && !connecting) {
             cancelRetry();checkOnce=true;connect(null);
-        } else if(wantsConnection && !live) scheduleRetry();
+        } else if(wantsConnection && !live && !connecting) scheduleRetry();
     }
     @Override protected void onStop(){
         foreground=false;loginReturn.background();ui.removeCallbacks(retry);
         if(desktop!=null){cancelRetry();endLogin();}
         if (link!=null)link.fail("已暂停，返回后会自动重连。");
+        else if(connecting)showHome("已暂停连接");
         super.onStop();
     }
     @Override protected void onDestroy(){endLogin();screenId++;disconnect("已断开");super.onDestroy();}
-    @Override public void onBackPressed(){if(live)disconnect("已断开");else super.onBackPressed();}
+    @Override public void onBackPressed(){if(live)disconnect("已断开");else if(connecting)cancelConnect();else super.onBackPressed();}
 }

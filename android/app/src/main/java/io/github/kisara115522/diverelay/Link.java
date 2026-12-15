@@ -46,6 +46,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private boolean challenged,ready;
     private volatile boolean control;
     private volatile long busyUntil=0;
+    boolean hasFrame(){return first==0 && !closed;}
     boolean canControl() { return control && first==0 && !closed; }
     void skydive(String action) {
         if(!canControl() || now()-last>300 || now()<busyUntil) {
