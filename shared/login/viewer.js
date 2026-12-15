@@ -3,7 +3,7 @@
 import RFB from '@novnc/novnc';
 import {initLogging} from './node_modules/@novnc/novnc/core/util/logging.js';
 import {encodings} from './node_modules/@novnc/novnc/core/encodings.js';
-import {monitors} from './displays.mjs';
+import {monitors, sameRect, descriptors, DisplayChoice, boundedPan} from './displays.mjs';
 initLogging("none");
 
 const el = id => document.getElementById(id);
@@ -35,7 +35,8 @@ function setLanguage(value) {
 const ios=window.webkit?.messageHandlers?.skydive;
 let port=null, session=null, closed=false, authenticated=false, hidden=false, submitted=false;
 let pendingLogin=false, handoffTimer=null, locked=null;
-let hostDisplays=null, chosen=0;
+let hostDisplays=null, physicalDisplays=null;
+const choice=new DisplayChoice();
 
 const send=s=>{
     if(ios) ios.postMessage(s);
@@ -82,40 +83,49 @@ class MacSession extends RFB {
         const sock=this._sock;
         if(!sock.rQwait('displays',4)) {
             const count=sock.rQpeek8(), size=4+count*16;
-            if(count<=8 && !sock.rQwait('display list',size)) {
-                const bytes=sock.rQpeekBytes(size);
-                const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-                this.remoteDisplays=Array.from({length:count},(_,i)=>
-                    [8,10,12,14].map(offset=>data.getUint16(16*i+offset)));
+            if(!sock.rQwait('display list',size) && !(this._FBU.x===1 && this._FBU.y!==0)) {
+                this.remote=count<=8 ? descriptors(sock.rQpeekBytes(size)) : [];
             }
         }
-        const done=super._handleExtendedDesktopSize();
-        if(done)this.fitMonitor();
-        return done;
+        // noVNC calls _resize, which fits the selected region before its next request.
+        return super._handleExtendedDesktopSize();
     }
     screens() {
-        return monitors(hostDisplays,this.remoteDisplays,this._fbWidth,this._fbHeight);
+        return monitors(hostDisplays,this.remote?.map(s=>s.rect),this._fbWidth,this._fbHeight,physicalDisplays);
     }
     _updateClip() {
         const screens=this.screens();
+        const chosen=choice.index(screens,this.remote||[]);
         el('screen').hidden=screens.length<2;
-        if(chosen>screens.length)chosen=0;
         el('screen').textContent=chosen===screens.length?(english?'All':'全部屏幕'):(english?'Display ':'屏幕 ')+(chosen+1)+'/'+screens.length;
         const display=this._display;
-        if(!display || !screens[chosen] || !this.scaleViewport)return super._updateClip();
-        const [x,y,w,h]=screens[chosen];
-        // Use the viewer's own viewport, scale and input mapping. Leave the
-        // actual framebuffer intact; no image copy and no remote resizing.
-        display.clipViewport=true;
-        display.viewportChangeSize(w,h);
-        display.viewportChangePos(x-display._viewportLoc.x,y-display._viewportLoc.y);
+        this.region=screens[chosen];
+        if(!display || !this.region)return super._updateClip();
+        const [x,y,w,h]=this.region;
+        // noVNC normally disables clipping while scaling. Its autoscale and
+        // input mapping both use _viewportLoc, so keep that region in both modes.
+        if(!this.boundPan) {
+            const move=display.viewportChangePos.bind(display);
+            display.viewportChangePos=(dx,dy)=>this.region && !this.scaleViewport
+                ? move(...boundedPan(this.region,display._viewportLoc,dx,dy)) : move(dx,dy);
+            this.boundPan=true;
+        }
+        if(!display.clipViewport)display.clipViewport=true;
+        const size=this._screenSize();
+        const fit=this.scaleViewport || !size.w || !size.h;
+        display.viewportChangeSize(fit?w:Math.min(size.w,w),fit?h:Math.min(size.h,h));
+        if(fit)display.viewportChangePos(x-display._viewportLoc.x,y-display._viewportLoc.y);
+        else display.viewportChangePos(0,0);
         this._setClippingViewport(true);
     }
     fitMonitor() {
         if(!this._display || !this._fbWidth)return;
         this._updateClip();
         this._updateScale();
+        if(authenticated && !hidden && !sameRect(this.region||this.full(),this.requested))this.refreshMonitor();
     }
+    full() {return [0,0,this._fbWidth,this._fbHeight];}
+    refreshMonitor() {RFB.messages.fbUpdateRequest(this._sock,false,...this.full());}
 
     _isSupportedSecurityType(type) {return type===ARD && super._isSupportedSecurityType(type);}
     _negotiateSecurity() {
@@ -146,11 +156,19 @@ class MacSession extends RFB {
 }
 const enc=RFB.messages.clientEncodings;
 RFB.messages.clientEncodings=(socket,list)=>enc(socket,list.filter(id=>
+    // Offscreen pixels are not current when only one monitor is requested.
+    id!==encodings.encodingCopyRect &&
     id!==encodings.pseudoEncodingExtendedClipboard &&
     id!==encodings.pseudoEncodingContinuousUpdates &&
     id!==encodings.pseudoEncodingXvp));
 const request=RFB.messages.fbUpdateRequest;
-RFB.messages.fbUpdateRequest=(...args)=>{if(!hidden&&!closed)request(...args);};
+RFB.messages.fbUpdateRequest=(socket,incremental,...full)=>{
+    if(hidden || closed || !session)return;
+    const rect=session.region || full;
+    const changed=!sameRect(session.requested,rect);
+    session.requested=rect;
+    request(socket,incremental && !changed,...rect);
+};
 
 function open() {
     if(session || closed || !window.crypto?.subtle) {finish('failure');return;}
@@ -191,7 +209,7 @@ function view(visible) {
     el('keybox').hidden=true;
     el("keys").blur();
     erase();
-    if(visible) request(session._sock,false,0,0,session._fbWidth,session._fbHeight);
+    if(visible)session.refreshMonitor();
 }
 function receive(value) {
     if(closed || typeof value!=='string')return;
@@ -203,7 +221,7 @@ function receive(value) {
         const status=JSON.parse(value.slice(7));
         if(Array.isArray(status.displays)){
             hostDisplays=status.displays;
-            chosen=0;
+            physicalDisplays=status.pixelDisplays||null;
             if(authenticated)session.fitMonitor();
         }
         if(typeof status.locked==="boolean"){
@@ -218,8 +236,14 @@ function receive(value) {
         view(value==="show");
     }
     else if(value.startsWith("data:") && session) {
-        const raw=atob(value.slice(5));
-        const b=Uint8Array.from(raw,c=>c.charCodeAt(0));
+        const data=value.slice(5);
+        let b;
+        if(Uint8Array.fromBase64)b=Uint8Array.fromBase64(data);
+        else {
+            const raw=atob(data);
+            b=new Uint8Array(raw.length);
+            for(let i=0;i<raw.length;i++)b[i]=raw.charCodeAt(i);
+        }
         channel.onmessage({data:b.buffer});
         if(!closed)send("next");
     }
@@ -252,7 +276,7 @@ el('resume').onclick=checkDesktop;
 el('screen').onclick=()=>{
     if(!session || !authenticated || hidden)return;
     const screens=session.screens();
-    chosen=(chosen+1)%(screens.length+1);
+    choice.next(screens,session.remote||[]);
     session.dragViewport=false;
     session.clipViewport=false;
     session.scaleViewport=true;
@@ -264,6 +288,7 @@ el('scale').onclick=()=>{
     session.scaleViewport=scale;
     session.clipViewport=!scale;
     session.dragViewport=!scale;
+    session.fitMonitor();
     el('scale').textContent=scale?(english?"1:1":"原尺寸"):(english?"Fit":"适应窗口");
 };
 el('keyboard').onclick=()=>{

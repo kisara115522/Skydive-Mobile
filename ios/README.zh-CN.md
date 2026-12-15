@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-[v0.4.3](../RELEASE_NOTES.zh-CN.md) 提供 Mac 和 Android 安装包。以下内容面向 iPhone 源码开发与设备测试。
+[v0.4.4](../RELEASE_NOTES.zh-CN.md) 提供 Mac 和 Android 安装包。以下内容面向 iPhone 源码开发与设备测试。
 
 在运行 iOS 17 或更高版本的 iPhone 上看 Mac 桌面，按住说话，把声音送给 Mac 上的 Skydive。
 
@@ -15,7 +15,7 @@
 1. Mac 安装 [Xcode](https://developer.apple.com/xcode/)。在终端克隆应用源码分支，打开 iPhone 工程。
 
    ```sh
-   git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
+   git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
    cd Skydive-Mobile
    open ios/DiveRelay.xcodeproj
    ```
@@ -39,7 +39,7 @@
   <img src="../assets/iphone.png" height="360" alt="iPhone 首页扫码、相册和粘贴入口">
 </p>
 
-1. 打开 Mac 主机。两台设备在同一个 Wi-Fi 时选「同一网络」，出门前选「外出 · Tailscale」并在两端用同一账号连接。[配置网络和录屏](../GETTING_STARTED.md#在外面使用)
+1. 打开 Mac 主机。两台设备在同一个 Wi-Fi 时选「同一网络」，出门前选「Tailscale」并在两端用同一账号连接。[配置网络和录屏](../GETTING_STARTED.md#在外面使用)
 2. Mac 选「仅测音」，点「启动主机 → 添加手机」。iPhone 打开 Skydive Mobile，点「扫码配对」，扫自己 Mac 显示的二维码。
 3. 核对 Mac 地址，点「连接」。等画面就绪，手机会从竖屏首页进入播放器。下次点「连接 Mac」即可。
 
@@ -62,7 +62,9 @@
 - **试麦克风** · 首次先点「启用麦克风」授权，竖屏按住「按住测音」，观察音量条。按[语音图解](../GETTING_STARTED.md#让-skydive-听见你)切换 Mac 输入后，再点「连接 Mac」。
 - **开始对话** · 手机轻点画面，选「Skydive → 开始监听」。看见 Mac 开启监听后按住说话。松手停止送音，再点「Skydive → 结束监听」结束对话。
 - **使用快捷键** · 开始监听发送 Option + 空格，结束监听发送 Shift + Command + 句号。先核对 Mac 上的快捷键绑定和监听状态。
-- **单击桌面** · 在 Mac 允许辅助功能和桌面点击，手机点「操控」。点一下共享画面中的目标即可单击，点「退出操控」返回观看。
+- **虚拟鼠标。** 在 Mac 开启辅助功能和「允许已配对手机操控鼠标」。手机点「操控」，单指滑动移动指针，轻点在指针处单击，长按后滑动拖拽，松手放下。双指平移或缩放。点「退出操控」回到观看模式。
+
+- **语音模式。** 主机选择「手机麦克风」后，点手机上的波形按钮切换模式。按键语音按住说话、松开静音。实时语音点底部按钮开麦，再点一次关闭。切换语音模式、连接中断或切到后台都会停止送音。重新连接后需要手动开麦。
 
 ## 连接中断时
 
@@ -83,7 +85,7 @@
 <details>
 <summary>开发者参考 · 配对、媒体和本地验证</summary>
 
-配对成功后，iPhone 将主机地址、局域网证书指纹和 P-256 签名私钥保存在本机钥匙串。每次重连都会签署新的挑战。局域网只对本次连接匹配二维码中的证书指纹，Tailscale 使用系统证书校验。
+配对成功后，iPhone 将主机地址、局域网证书指纹和 P-256 签名私钥保存在本机钥匙串。每次重连都会签署新的挑战。同一网络与 IP 直连使用配对码中的证书指纹，Tailscale 域名模式使用系统证书校验。
 
 AVSampleBufferDisplayLayer 显示 H.264 视频，AVAudioEngine 将手机音频转换为 48 kHz 单声道 PCM。内置登录通过非持久化 WKWebView 加载[离线组件](../shared/login/README.zh-CN.md)，仅连接已配对 Mac 的 Tailscale 私网地址和屏幕共享端口 5900。Mac 用户认证直接交给系统屏幕共享服务，登录资料只用于当前会话。
 

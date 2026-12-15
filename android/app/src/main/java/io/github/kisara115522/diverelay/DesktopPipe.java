@@ -46,8 +46,16 @@ final class DesktopPipe implements AutoCloseable {
             reader.execute(()->{
                 try {
                     byte[] data=new byte[65536];
-                    int count=socket.getInputStream().read(data);
+                    var stream=socket.getInputStream();
+                    int count=stream.read(data);
                     if (count<=0) throw new IOException();
+                    // Coalesce fragments already buffered by the OS, never wait
+                    // for a full chunk before passing an interactive update.
+                    while(count<data.length && stream.available()>0){
+                        int n=stream.read(data,count,data.length-count);
+                        if(n<=0)break;
+                        count+=n;
+                    }
                     String message="data:"+Base64.encodeToString(data,0,count,Base64.NO_WRAP);
                     pendingRead.set(false);
                     if(!closed)deliver.accept(message);

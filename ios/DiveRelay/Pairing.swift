@@ -2,6 +2,12 @@ import Foundation
 import CryptoKit
 import Security
 
+private func directIPv4(_ host:String) -> Bool {
+    let parts=host.split(separator:".",omittingEmptySubsequences:false).compactMap { UInt8($0) }
+    return parts.count==4 && parts.map(String.init).joined(separator:".")==host &&
+           parts[0]==100 && (64...127).contains(parts[1])
+}
+
 /// A pin is valid for one exact private IPv4 origin, not for the app or device.
 struct LANPin {
     let host: String
@@ -12,7 +18,7 @@ struct LANPin {
         let octets = host.split(separator: ".", omittingEmptySubsequences: false)
         let address = octets.compactMap { UInt8($0) }
         guard address.count == 4, address.map(String.init).joined(separator: ".") == host,
-              address[0] == 10 || (address[0] == 172 && (16...31).contains(address[1])) ||
+              directIPv4(host) || address[0] == 10 || (address[0] == 172 && (16...31).contains(address[1])) ||
                   (address[0] == 192 && address[1] == 168),
               digest.utf8.count == 64, digest.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
         else { return nil }
@@ -84,6 +90,7 @@ struct Pairing {
                   let lan = LANPin(host: host, port: port, digest: digest[...]) else { return nil }
             pin = lan
         } else {
+            guard !directIPv4(host) else {return nil}
             pin = nil
         }
         var valid = parts.scheme == "https"

@@ -13,6 +13,6 @@
   <choice id="mic" title="Skydive Mobile Mic" start_selected="true" description="MIC_DESCRIPTION">
     <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver"/>
   </choice>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.3">host.pkg</pkg-ref>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.3">mic.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.4">host.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.4">mic.pkg</pkg-ref>
 </installer-gui-script>

@@ -36,6 +36,17 @@ struct GuideShots {
         }
         model.readyForScreen=true
         try save("host")
+        UserDefaults.standard.set(1,forKey:"setupStep")
+        model.network="tailnet"
+        try save("tailscale",4)
+        model.networkAction="dns"
+        model.error="私网已连接。选择「IP 直连」可直接配对。若要用域名，在 DNS 控制台开启 MagicDNS 和 HTTPS Certificates。"
+        try save("https")
+        model.network="headscale"
+        model.directIP=""
+        try save("headscale",4)
+        try save("direct")
+        model.network="lan"
         model.phase = .waiting
         try save("add")
         model.expires=Date().addingTimeInterval(300)

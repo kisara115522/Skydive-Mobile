@@ -17,6 +17,16 @@ from relay import Host, port_occupied, start_proxy, stop_proxy
 
 
 class LayoutTests(unittest.TestCase):
+    def test_mixed_pixel_layout_only_for_reported_edges(self):
+        from mac_session import backing_layout
+        sizes=[(2880,1800),(1600,1000)]
+        self.assertEqual(backing_layout([[0,100,1440,900],[1440,0,1600,1000]],sizes),
+                         [[0,0,2880,1800],[2880,800,1600,1000]])
+        self.assertEqual(backing_layout([[0,1000,1440,900],[0,0,1600,1000]],sizes),
+                         [[0,1000,2880,1800],[0,0,1600,1000]])
+        self.assertEqual(backing_layout([[0,50,1440,900],[1440,0,1600,1000]],sizes),[])
+        self.assertEqual(backing_layout([[0,100,1440,900],[1440,0,1600,1000]],[(1920,1080),sizes[1]]),[])
+
     def test_relative_layout(self):
         from mac_session import relative_displays
         self.assertEqual(relative_displays({1:(0,0,1440,900),2:(1440,-180,1920,1080)},2),

@@ -18,19 +18,19 @@ final class LanIdentity implements X509TrustManager {
 
     private LanIdentity(URI uri,String pin) {
         String host=uri.getHost();
-        if (!"https".equals(uri.getScheme()) || host==null || !isLan(host)
+        if (!"https".equals(uri.getScheme()) || host==null || !isPrivateHost(host)
                 || !pin.matches("[0-9a-f]{64}")) throw new IllegalArgumentException();
         address=host;
         digest=new byte[32];
         for (int i=0;i<32;i++) digest[i]=(byte)Integer.parseInt(pin.substring(i*2,i*2+2),16);
     }
-    static boolean isLan(String host) {
+    static boolean isPrivateHost(String host) {
         String[] parts=host.split("\\.",-1);
         if (parts.length!=4) return false;
         for (String part:parts)
             if (!part.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(part)>255) return false;
         int a=Integer.parseInt(parts[0]), b=Integer.parseInt(parts[1]);
-        return a==10 || (a==172 && b>=16 && b<=31) || (a==192 && b==168);
+        return a==10 || (a==100 && b>=64 && b<=127) || (a==172 && b>=16 && b<=31) || (a==192 && b==168);
     }
 
     static OkHttpClient client(OkHttpClient base,URI uri,String pin) {

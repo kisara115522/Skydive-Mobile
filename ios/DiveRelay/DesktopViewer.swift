@@ -35,6 +35,8 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
     private var allowedInitialLoad = false
     private var timeout: DispatchWorkItem?
     private var readPending = false
+    private var startedReading = false
+    private var inFlight = 0
     private var closeHandler: ((String) -> Void)?
     private var resumeHandler: (() -> Void)?
     private let title = UILabel()
@@ -158,20 +160,14 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
                 self.connect()
             }
         case "next" where canTransfer:
-            guard !readPending else { stop(tr("登录组件读取异常。")); return }
-            readPending = true
-            transport.read { [weak self] bytes in
-                guard let self, self.canTransfer else { return }
-                self.readPending = false
-                guard !bytes.isEmpty, bytes.count <= 65_536 else {
-                    self.stop(tr("屏幕共享连接异常。"))
-                    return
-                }
-                self.send("data:" + bytes.base64EncodedString())
-            }
+            if !startedReading {startedReading=true}
+            else if inFlight>0 {inFlight-=1}
+            else {stop(tr("登录组件读取异常。"));return}
+            pump()
         case "authenticated" where state == .negotiating:
             deadline(300,tr("登录会话已过期，请重新检查 Mac。"))
             state = .desktop
+            pump()
             banner.text = tr("完成 Mac 登录后，画面将自动切回高清。")
             switchHD.isHidden=false
         case "resume" where state == .desktop:
@@ -194,6 +190,24 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
                 return
             }
             transport.write(bytes)
+        }
+    }
+
+    /// The bridge processes an ordered byte stream, never drop a rectangle.
+    /// Keep authentication strictly serialized, then overlap up to 256 KiB.
+    private func pump() {
+        guard canTransfer, startedReading, !readPending,
+              inFlight < (state == .negotiating ? 1:4) else { return }
+        readPending=true
+        transport.read { [weak self] bytes in
+            guard let self, self.canTransfer else {return}
+            self.readPending=false
+            guard !bytes.isEmpty, bytes.count<=65_536 else {
+                self.stop(tr("屏幕共享连接异常。")); return
+            }
+            self.inFlight+=1
+            self.send("data:" + bytes.base64EncodedString())
+            self.pump()
         }
     }
 

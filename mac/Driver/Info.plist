@@ -5,8 +5,8 @@
 <key>CFBundleName</key><string>Skydive Mobile Mic</string>
 <key>CFBundleExecutable</key><string>SkydiveMic</string>
 <key>CFBundlePackageType</key><string>BNDL</string>
-<key>CFBundleShortVersionString</key><string>0.4.3</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>0.4.4</string>
+<key>CFBundleVersion</key><string>9</string>
 <key>CFPlugInDynamicRegistration</key><string>NO</string>
 <key>CFPlugInFactories</key><dict>
 <key>AE07A18E-436B-47F3-BF29-86B232A1D599</key><string>SkydiveMicFactory</string>

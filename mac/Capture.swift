@@ -187,6 +187,7 @@ struct Capture {
         let handler = try Grabber(w,h,min(max(rate,2),60)*1_000_000)
         let filter = SCContentFilter(display: d, excludingWindows: [])
         let config = SCStreamConfiguration()
+        config.captureResolution = .best
         config.width = w
         config.height = h
         config.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange

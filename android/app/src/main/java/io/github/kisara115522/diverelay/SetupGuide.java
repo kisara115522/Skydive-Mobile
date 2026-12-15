@@ -105,14 +105,46 @@ final class SetupGuide {
             };
             if(title!=null)content.addView(app.button(title,false,v->action(key)),app.lp(MATCH,WRAP,10));
         }
+        var topics=page.optJSONArray("help");
+        if(topics!=null && topics.length()>0){
+            content.addView(app.text(tr("权限与常见问题"),17,WHITE,true),app.lp(MATCH,WRAP,20));
+            for(int i=0;i<topics.length();i++){
+                var topic=topics.optJSONObject(i);
+                String label=topic.optString("title");
+                var details=app.text(topic.optString("body"),15,WHITE,false);
+                details.setLineSpacing(app.dp(4),1);
+                details.setVisibility(View.GONE);
+                var toggle=app.button("＋  "+label,false,v->{
+                    boolean show=details.getVisibility()!=View.VISIBLE;
+                    details.setVisibility(show?View.VISIBLE:View.GONE);
+                    ((TextView)v).setText((show?"−  ":"＋  ")+label);
+                });
+                toggle.setSingleLine(false);
+                toggle.setMaxLines(3);
+                toggle.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                content.addView(toggle,app.lp(MATCH,WRAP,9));
+                content.addView(details,app.lp(MATCH,WRAP,10));
+            }
+        }
+        addScreenshot(page.optString("image"),page.optString("title"));
+        var more=page.optJSONArray("examples");
+        if(more!=null)for(int i=0;i<more.length();i++) {
+            String key=more.optString(i);
+            String name=key.equals("tailscale")?"Tailscale":tr("IP 直连");
+            content.addView(app.text(name,17,WHITE,true),app.lp(MATCH,WRAP,22));
+            addScreenshot(key,name);
+        }
+        scroll.post(()->scroll.scrollTo(0,0));
+    }
+
+    private void addScreenshot(String fileName,String title){
         var image=new ImageView(app);
-        image.setContentDescription(tr("操作截图 · ")+page.optString("title"));
+        image.setContentDescription(tr("操作截图 · ")+title);
         image.setAdjustViewBounds(true);
-        try(var file=app.getAssets().open((Language.english()?"guide/en/":"guide/")+page.optString("image")+".png")){
+        try(var file=app.getAssets().open((Language.english()?"guide/en/":"guide/")+fileName+".png")){
             image.setImageBitmap(BitmapFactory.decodeStream(file));
             content.addView(image,app.lp(MATCH,WRAP,16));
         }catch(IOException e){app.toast(tr("截图加载失败，请按上方文字继续"));}
-        scroll.post(()->scroll.scrollTo(0,0));
     }
 
     private void action(String key){
@@ -124,7 +156,7 @@ final class SetupGuide {
         String url=switch(key){
             case "tailscale" -> "https://tailscale.com/download";
             case "dns" -> "https://login.tailscale.com/admin/dns";
-            case "source" -> Language.english()?"https://github.com/kisara115522/Skydive-Mobile/blob/main/ENGLISH.md":"https://github.com/kisara115522/Skydive-Mobile";
+            case "source" -> Language.english()?"https://github.com/kisara115522/Skydive-Mobile":"https://github.com/kisara115522/Skydive-Mobile/blob/main/README.zh-CN.md";
             case "releases" -> "https://github.com/kisara115522/Skydive-Mobile/releases";
             default -> null;
         };

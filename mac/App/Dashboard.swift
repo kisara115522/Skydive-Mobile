@@ -85,12 +85,12 @@ struct Dashboard:View {
                         if page==1 { devices }
                         if page==2 { settings }
                         if page==3 { remoteLogin }
-                        if !model.error.isEmpty {
+                        if !model.error.isEmpty && !(page==0 && model.hasNetworkIssue) {
                             HStack(alignment:.top) {
                                 Image(systemName:"exclamationmark.circle")
                                 Text(tr(model.error)).fixedSize(horizontal:false,vertical:true)
                                 Spacer()
-                                Button { model.error="" } label:{Image(systemName:"xmark")}.buttonStyle(.plain)
+                                Button { model.clearNetworkIssue();model.error="" } label:{Image(systemName:"xmark")}.buttonStyle(.plain)
                             }.foregroundStyle(coral)
                         }
                         if !model.note.isEmpty {
@@ -99,7 +99,7 @@ struct Dashboard:View {
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }
                 HStack(spacing:12) {
-                    Label(model.network=="tailnet" ? tr("Tailscale 私网"):tr("局域网"),systemImage:"lock.shield")
+                    Label(model.network=="headscale" ? tr("IP 直连") : model.network=="tailnet" ? tr("Tailscale 私网"):tr("局域网"),systemImage:"lock.shield")
                     Spacer()
                     Button(tr("新手引导")) {
                         model.refresh()
@@ -131,7 +131,22 @@ struct Dashboard:View {
         } message:{Text(tr("请先确认 Skydive 已停止监听。"))}
     }
 
+    private func networkGuide() {
+        setupStep=1
+        UserDefaults.standard.set(true,forKey:"setupOpen")
+        page=4
+    }
+
     @ViewBuilder private var home:some View {
+        if model.hasNetworkIssue {
+            NetworkRecovery(model:model,guide:networkGuide)
+        } else {
+            startPanel
+        }
+        connectionPanel
+    }
+
+    private var startPanel:some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:16) {
                 Image(systemName:model.speaking ? "waveform" : "macbook.and.iphone")
@@ -162,12 +177,15 @@ struct Dashboard:View {
                 }
             }
         }.padding(17).background(card,in:RoundedRectangle(cornerRadius:18))
-        VStack(alignment:.leading,spacing:13){
+    }
+
+    @ViewBuilder private var connectionPanel:some View {
+        VStack(alignment:.leading,spacing:12) {
             choice(tr("连接方式")) {
-                Picker("",selection:$model.network){
-                    Text(tr("外出 · Tailscale")).tag("tailnet")
-                    Text(tr("同一网络")).tag("lan")
-                }.labelsHidden().pickerStyle(.segmented).frame(width:255)
+                NetworkPicker(model:model).frame(width:308)
+            }
+            if model.network=="headscale" {
+                DirectAddress(model:model)
             }
             choice(tr("共享屏幕")){
                 Picker("",selection:$model.currentScreen) {
@@ -185,6 +203,12 @@ struct Dashboard:View {
                 }.labelsHidden().pickerStyle(.segmented).frame(width:255)
             }
         }.disabled(model.started).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
+        if model.network != "tailnet" && model.active.isEmpty {FirewallTip(model:model)}
+        if !model.online && !model.hasNetworkIssue {
+            Button(action:networkGuide) {
+                Label(tr("连接教程"),systemImage:"book")
+            }.buttonStyle(.plain).foregroundStyle(mint)
+        }
         if model.mode=="mobile" {
             if !model.hasMic {
                 DriverHelp(model:model)
@@ -199,7 +223,8 @@ struct Dashboard:View {
             Button(tr("结束监听")) {model.perform("end")}.buttonStyle(ActionStyle())
         }
         Text(model.online ? tr("关闭窗口后主机会在菜单栏待命。手机停止送音不会结束 Skydive 监听。"):
-            model.network=="tailnet" ? tr("外出使用时，请在两端登录同一个 Tailscale 账号并启用 HTTPS。") :
+            model.network=="headscale" ? tr("使用 Mac 的 Tailscale IPv4 直连，扫码验证证书。适用于 Tailscale 和 Headscale。") :
+            model.network=="tailnet" ? tr("没有启用 MagicDNS，或使用自建 Headscale？选择「IP 直连」即可。") :
             tr("手机和 Mac 需要在同一网络。外出前请改用 Tailscale 重新配对。"))
             .foregroundStyle(secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
     }
@@ -289,8 +314,12 @@ struct Dashboard:View {
                     Button(tr("重新检查")){model.checkSharing()}.buttonStyle(ActionStyle())
                 }
             }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
+            if model.network != "tailnet" {
+                Text(tr("屏幕共享用于远程登录锁定的 Mac。选择 Tailscale 域名模式配对后，仅对自己的账户开启。IP 直连和同一网络模式下，请先在 Mac 本机解锁。"))
+                    .font(.callout).fixedSize(horizontal:false,vertical:true)
+            }
             Text(tr("出门前验证一次")).font(.headline)
-            Text(tr("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。"))
+            Text(tr("1. 两端登录同一 Tailscale 账号，选择 Tailscale 域名模式配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。"))
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
             Text(tr("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。"))
                 .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
@@ -299,10 +328,11 @@ struct Dashboard:View {
 
     @ViewBuilder private var settings:some View {
         VStack(alignment:.leading,spacing:14){
+            Text(tr("登录时启动可在进入 Mac 账户后打开主机。自动切换输入会影响使用系统麦克风的其他应用。两项都可在「设置」关闭。")).font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
             Toggle(tr("登录时启动"),isOn:Binding(get:{model.login},set:model.setLogin))
             Toggle(tr("主机启动时打开 Skydive"),isOn:$model.launchSky)
             Toggle(tr("允许已配对手机打开 Skydive 和发送语音快捷键"),isOn:$model.allowActions)
-            Toggle(tr("允许已配对手机点击共享屏幕（需要辅助功能）"),isOn:$model.allowClicks)
+            Toggle(tr("允许已配对手机操控鼠标（需要辅助功能）"),isOn:$model.allowClicks)
             Toggle(tr("手机麦克风模式下自动切换 Mac 输入"),isOn:$model.switchMic).disabled(model.started)
             Divider()
             choice(tr("串流宽度")) {
@@ -310,8 +340,11 @@ struct Dashboard:View {
                     Text(tr("1280 · 省流")).tag(1280)
                     Text(tr("1920 · 标准")).tag(1920)
                     Text(tr("2560 · 高清")).tag(2560)
-                }.pickerStyle(.segmented).labelsHidden().frame(width:285)
+                    Text(tr("3024 · 超清")).tag(3024)
+                }.labelsHidden().frame(width:210)
             }.disabled(model.started)
+            Text(tr("文字偏小可选 3024 · 超清。网络不稳定时选 1280 · 省流。更改前请先停止主机。"))
+                .font(.caption).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
         }.toggleStyle(.switch).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
         VStack(spacing:13) {
             choice(model.readyForScreen ? tr("屏幕录制已允许"):tr("未允许屏幕录制")) {

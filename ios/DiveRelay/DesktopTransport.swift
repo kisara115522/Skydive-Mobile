@@ -176,6 +176,7 @@ final class DesktopTCP: DesktopTransport {
                     if let value=status["locked"] as? NSNumber, CFGetTypeID(value)==CFBooleanGetTypeID() {
                         var update:[String:Any]=["locked":value.boolValue]
                         if let displays=status["displays"] as? [[Int]] {update["displays"]=displays}
+                        if let physical=status["pixelDisplays"] as? [[Int]] {update["pixelDisplays"]=physical}
                         let data=try JSONSerialization.data(withJSONObject:update)
                         statusChanged("status:"+String(decoding:data,as:UTF8.self))
                     }

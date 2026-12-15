@@ -25,6 +25,16 @@ final class MacLoginDialog {
     private final Events events;
     private final Handler main=new Handler(Looper.getMainLooper());
     private boolean closed,connected,checking,playing;
+    // Up to 4 ordered chunks after sign-in (256 KiB total), including the
+    // outstanding socket read. Each "next" acknowledges one delivered chunk.
+    private boolean startedReading,reading;
+    private int inFlight;
+    private void pump(){
+        if(!closed && startedReading && !reading && inFlight<(connected?4:1)){
+            reading=true;
+            pipe.read();
+        }
+    }
     private final Runnable timeout=()->end(tr("登录超时。请重新检查 Mac 屏幕共享。"));
 
     MacLoginDialog(MainActivity app,String origin,String peer,Events events) {
@@ -37,7 +47,8 @@ final class MacLoginDialog {
         };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         var window=dialog.getWindow();
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        CaptureSettings.apply(window,app.capture.allowed(CaptureSettings.Page.LOGIN));
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         LinearLayout content=app.box(true);
         content.setBackgroundColor(MainActivity.DARK);
@@ -73,7 +84,12 @@ final class MacLoginDialog {
             if(msg.equals("open")){
                 main.removeCallbacks(timeout);main.postDelayed(timeout,120000);
             }
+            if(msg.startsWith("data:")){
+                reading=false;
+                inFlight++;
+            }
             canvas.deliver(msg);
+            pump();
         }),()->main.post(()->end(tr("屏幕共享连接中断，请检查 Tailscale 和 Mac 设置。"))));
     }
 
@@ -98,9 +114,15 @@ final class MacLoginDialog {
                         ()->end(tr("Mac 登录授权已断开，请确认主机已更新并重新连接。")));
                 } catch(RuntimeException e){end(tr("请重新检查 Mac 配对和主机状态。"));}
                 break;
-            case "next":pipe.read();break;
+            case "next":
+                if(!startedReading)startedReading=true;
+                else if(inFlight>0)inFlight--;
+                else {end(tr("登录组件异常"));return;}
+                pump();
+                break;
             case "authenticated":
                 connected=true;
+                pump();
                 status.setText(tr("解锁后自动切回高清"));
                 switchHD.setVisibility(View.VISIBLE);
                 main.removeCallbacks(timeout);

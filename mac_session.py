@@ -86,7 +86,41 @@ def relative_displays(displays, selected):
     return [[x-left, y-top, w, h] for x, y, w, h in rectangles]
 
 
-def display_layout(selected):
+def backing_layout(points, sizes):
+    """Physical rectangles for two edge-aligned monitors at different scales.
+
+    A common origin/edge must be unambiguous. The viewer will use this
+    alternative only when the entire reported framebuffer fits exactly.
+    """
+    if len(points) != 2 or len(sizes) != 2:
+        return []
+    result = [[0, 0, w, h] for w, h in sizes]
+    if any(w <= 0 or h <= 0 for w, h in sizes):
+        return []
+    for i, (x, y, w, h) in enumerate(points):
+        if w * sizes[i][1] != h * sizes[i][0]:
+            return []
+    for axis in (0, 1):
+        cross = 1-axis
+        extent, height = axis+2, cross+2
+        first, second = sorted(range(2), key=lambda i: points[i][axis])
+        a, b = points[first], points[second]
+        if a[axis]+a[extent] != b[axis]:
+            continue
+        top = a[cross] == b[cross]
+        bottom = a[cross]+a[height] == b[cross]+b[height]
+        if top == bottom:
+            continue
+        result[second][axis] = result[first][extent]
+        if bottom:
+            maximum = max(row[height] for row in result)
+            for row in result:
+                row[cross] = maximum-row[height]
+        return result
+    return []
+
+
+def display_layout(selected, *, backing=None):
     """Only geometry, no names, serials, window data or screen pixels."""
     if sys.platform != "darwin":
         return []
@@ -110,6 +144,28 @@ def display_layout(selected):
         for display in ids[:count.value]:
             b = cg.CGDisplayBounds(display)
             screens[display] = tuple(round(n) for n in (b.x, b.y, b.w, b.h))
-        return relative_displays(screens, target)
+        layout = relative_displays(screens, target)
+        if backing is not None and len(screens) == len(layout) == 2:
+            from ctypes import c_size_t
+            cg.CGDisplayCopyDisplayMode.argtypes = [c_uint32]
+            cg.CGDisplayCopyDisplayMode.restype = c_void_p
+            cg.CGDisplayModeRelease.argtypes = [c_void_p]
+            cg.CGDisplayModeRelease.restype = None
+            pixels = (cg.CGDisplayModeGetPixelWidth, cg.CGDisplayModeGetPixelHeight)
+            for get in pixels:
+                get.argtypes, get.restype = [c_void_p], c_size_t
+            sizes = []
+            for screen in [target, *[d for d in screens if d != target]]:
+                mode = cg.CGDisplayCopyDisplayMode(screen)
+                if not mode:
+                    return layout
+                try:
+                    sizes.append(tuple(get(mode) for get in pixels))
+                finally:
+                    cg.CGDisplayModeRelease(mode)
+            physical = backing_layout(layout, sizes)
+            if physical and physical != layout:
+                backing.extend(physical)
+        return layout
     except (OSError, AttributeError, ValueError, TypeError):
         return []

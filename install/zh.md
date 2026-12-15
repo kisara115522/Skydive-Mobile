@@ -42,7 +42,7 @@ adb -s "$DEVICE" install -r "$APK"
 
 - **桌面观看**　检查 Mac 屏幕录制权限，以及同一网络模式下的本地网络访问。
 - **语音与操控**　检查手机麦克风权限、Mac 辅助功能、Skydive Mobile Mic 和声音输入输出。输出应保留原来的扬声器或耳机。
-- **外出使用**　按需检查两端 Tailscale 连接、MagicDNS 和 HTTPS。仅在用户需要锁屏登录时检查 macOS 屏幕共享。
+- **外出使用**　确认两端用同一用户连接同一私网。Tailscale 或 Headscale 可用「IP 直连」，无需开启 MagicDNS。仅在需要锁屏登录时选择 Tailscale 域名模式，检查 MagicDNS、HTTPS 和仅限本人账号的屏幕共享。解释 RelayHost 防火墙提示，由用户确认。
 
 ## 7. 交付并引导用户完成授权
 

@@ -13,7 +13,13 @@ struct SetupGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(tr("新手引导")+"   \(index+1) / \(titles.count)").foregroundStyle(accent)
+                Menu {
+                    ForEach(titles.indices,id:\.self) { n in
+                        Button(String(n+1)+"   "+titles[n]){step=n}
+                    }
+                } label: {
+                    Label(tr("新手引导")+"   \(index+1) / \(titles.count)",systemImage:"list.bullet")
+                }.menuStyle(.borderlessButton).fixedSize().foregroundStyle(accent)
                 Spacer()
                 Button(tr("返回主机")) { leave(0) }.buttonStyle(.plain)
             }
@@ -21,6 +27,9 @@ struct SetupGuide: View {
             Label(titles[index], systemImage: icons[index]).font(.title2.bold())
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if model.hasNetworkIssue && index != 1 {
+                        NetworkRecovery(model:model) { step=1 }
+                    }
                     switch index {
                     case 0: permissions
                     case 1: network
@@ -29,8 +38,14 @@ struct SetupGuide: View {
                     case 4: skydive
                     default: extra
                     }
-                    if !model.error.isEmpty { Text(tr(model.error)).foregroundStyle(.orange) }
+                    if !model.error.isEmpty && !model.hasNetworkIssue { Text(tr(model.error)).foregroundStyle(.orange) }
                     if !model.note.isEmpty { Text(tr(model.note)).foregroundStyle(accent) }
+                    Text(tr("权限与常见问题")).font(.headline)
+                    GuideHelp(model:model,keys:[
+                        ["screen","install"], ["local","tailscale","dns","direct"],
+                        ["firewall","port","pair","offline"], ["sound","driver"],
+                        ["access","chatgpt"], ["mouse","sharing","login"]
+                    ][index])
                 }.frame(maxWidth: .infinity, alignment: .leading)
                  .font(.system(size: 14)).lineSpacing(3).padding(.bottom, 4)
             }.id(index)
@@ -55,7 +70,7 @@ struct SetupGuide: View {
 
     private var permissions: some View {
         Group {
-            Text(tr("先在 Mac 上允许录屏，再用手机扫码。只看画面，完成前三步就可以开始。"))
+            Text(tr("屏幕录制让已配对的手机看到你选择的显示器。只看桌面时，完成前三步即可。"))
             status(model.readyForScreen ? tr("屏幕录制已允许") : tr("等待录屏授权"), model.readyForScreen)
             Text(tr("在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」打开 Skydive Mobile。若系统提示「退出并重新打开」，只需重开 App。授权后会回到这一步。"))
             HStack {
@@ -72,21 +87,17 @@ struct SetupGuide: View {
 
     private var network: some View {
         Group {
-            Picker(tr("连接方式"),selection:$model.network) {
-                Text(tr("同一网络")).tag("lan")
-                Text(tr("外出 · Tailscale")).tag("tailnet")
-            }.pickerStyle(.segmented).labelsHidden().disabled(model.started)
+            NetworkPicker(model:model)
             if model.network=="lan" {
-                Text(tr("手机连上 Mac 所在的 Wi-Fi。系统询问时点「允许」访问本地网络。两台设备都在家时，选这个最简单。"))
+                Text(tr("手机和 Mac 连上同一个 Wi-Fi。本地网络权限用于手机与 Mac 直接通信。若系统询问，点「允许」。"))
                 Button(tr("打开本地网络权限")) { model.privacy("LocalNetwork") }.buttonStyle(ActionStyle())
+            } else if model.network=="headscale" {
+                Text(tr("适用于官方 Tailscale 和自建 Headscale，无需 MagicDNS 或 Serve。用同一账号将两端连入同一私网，确认都显示 Connected。"))
+                DirectAddress(model:model)
+                Text(tr("默认自动识别地址。手动填写时，请从 Mac 菜单栏的 Tailscale 复制本机的 100.x 地址。不要填服务器域名或手机地址。"))
+                Text(tr("更新两端应用，允许手机访问 Mac 的 TCP 8443 端口，点下一步启动主机并重新扫码。直连支持桌面、操控和语音，请先在 Mac 上解锁。"))
             } else {
-                Text(tr("在 Mac 和手机安装 Tailscale，用同一个账号登录并连接。打开 DNS 控制台，依次开启 MagicDNS 和 HTTPS Certificates。"))
-                HStack {
-                    Link(tr("下载 Tailscale ↗"),destination:URL(string:"https://tailscale.com/download")!)
-                    Spacer()
-                    Link(tr("打开 DNS 控制台 ↗"),destination:URL(string:"https://login.tailscale.com/admin/dns")!)
-                }
-                Text(tr("在 Mac 菜单栏打开 Tailscale，确认已连接并已安装命令行工具。"))
+                TailscaleGuide()
             }
             Divider()
             Picker(tr("共享屏幕"),selection:$model.currentScreen) {
@@ -105,13 +116,16 @@ struct SetupGuide: View {
             if !model.readyForScreen {
                 Button(tr("返回录屏授权")) { step=0 }.buttonStyle(ActionStyle())
             } else if !model.online {
+                if model.network != "tailnet" {FirewallTip(model:model)}
                 Text(tr("第一次建议用「仅测音」。手机看到 Mac 后，按住测音就能检查音量。"))
                 Picker(tr("手机声音"),selection:$model.mode) {
                     Text(tr("仅测音")).tag("meter")
                     Text(tr("手机麦克风")).tag("mobile")
                     Text(tr("关闭音频")).tag("off")
                 }.disabled(model.started)
-                Button(model.started ? tr("正在切换…") : tr("启动主机")) { model.start() }.buttonStyle(ActionStyle()).disabled(model.started)
+                if !model.hasNetworkIssue {
+                    Button(model.started ? tr("正在切换…") : tr("启动主机")) { model.start() }.buttonStyle(ActionStyle()).disabled(model.started)
+                }
             } else if model.locked { Text(tr("解锁这台 Mac 后继续。")) }
             else if model.active.isEmpty {
                 Button(tr("添加手机 · 显示配对码")) { model.send("pair") }.buttonStyle(ActionStyle())
@@ -151,7 +165,8 @@ struct SetupGuide: View {
 
     private var skydive: some View {
         Group {
-            Text(tr("先在 Mac 登录 ChatGPT，打开 Skydive，按提示完成它的授权。确认 Skydive 的输入也选了 Skydive Mobile Mic。"))
+            Text(tr("在 Mac 登录 ChatGPT，打开 Skydive，选择 Skydive Mobile Mic 作为输入。"))
+            Text(tr("辅助功能用于从手机发送语音快捷键和鼠标操作。只看桌面可以跳过。"))
             status(model.access ? tr("辅助功能已允许") : tr("在「辅助功能」打开 Skydive Mobile"),model.access)
             HStack {
                 Button(tr("打开辅助功能")) { model.privacy("Accessibility") }.buttonStyle(ActionStyle())
@@ -159,20 +174,20 @@ struct SetupGuide: View {
                 Button(tr("打开 Skydive")) { model.perform("open") }.buttonStyle(ActionStyle())
             }
             Toggle(tr("允许已配对手机打开 Skydive 和发送语音快捷键"),isOn:$model.allowActions)
-            Text(tr("核对 Mac 快捷键。手机「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.。确认正在监听后再按住说话，松手停止送音。"))
+            Text(tr("手机「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.。按键语音松手静音。选择实时语音后，点底部按钮开麦，再点一次静音。"))
             Text(tr("结束时点「Skydive → 结束监听」，确认 Mac 停止监听后再停主机。")).foregroundStyle(accent)
         }
     }
 
     private var extra: some View {
         Group {
-            Toggle(tr("允许已配对手机点击共享屏幕"),isOn:$model.allowClicks)
-            Text(tr("允许辅助功能后，手机点「操控」，单击画面即可操作。点「退出操控」回到观看。双击放大，拖动画面，点「全景」还原。"))
+            Toggle(tr("允许已配对手机操控鼠标"),isOn:$model.allowClicks)
+            Text(tr("允许辅助功能后，在手机点「操控」。单指滑动移动鼠标，轻点在指针处单击，长按后滑动拖拽。双指平移或缩放。"))
             Button(tr("打开辅助功能")) { model.privacy("Accessibility") }.buttonStyle(ActionStyle())
             Divider()
-            Text(tr("在外面登录锁屏的 Mac？先选择 Tailscale 配对，再到「远程登录」为自己的账户打开屏幕共享。"))
+            Text(tr("屏幕共享用于远程登录锁定的 Mac。选择 Tailscale 域名模式配对后，仅对自己的账户开启。IP 直连和同一网络模式下，请先在 Mac 本机解锁。"))
             Button(tr("设置远程登录")) { leave(3) }.buttonStyle(ActionStyle())
-            Text(tr("在「设置」还能打开登录时启动、自动切换声音输入，或调整画质。"))
+            Text(tr("登录时启动可在进入 Mac 账户后打开主机。自动切换输入会影响使用系统麦克风的其他应用。两项都可在「设置」关闭。"))
             Button(tr("打开主机设置")) { leave(2) }.buttonStyle(ActionStyle())
         }
     }

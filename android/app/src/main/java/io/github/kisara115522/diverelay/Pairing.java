@@ -62,7 +62,17 @@ final class Pairing {
             pin=store.getString("pin","");
             if(alias==null)throw new IllegalArgumentException();
         }
+        if (!pin.isEmpty() && (!"https".equals(scheme) || !LanIdentity.isPrivateHost(host)
+                || !origin.equals("https://"+host+":"+uri.getPort()) || !pin.matches("[a-f0-9]{64}")))
+            throw new IllegalArgumentException();
+        if (directAddress() && pin.isEmpty()) throw new IllegalArgumentException();
     }
+
+    private boolean directAddress() {
+        return uri.getHost().startsWith("100.") && LanIdentity.isPrivateHost(uri.getHost());
+    }
+
+    boolean headscale() {return !pin.isEmpty() && directAddress();}
 
     boolean matchesSavedDevice(){
         return !enrolling && origin.equals(store.getString("origin","")) &&

@@ -17,6 +17,10 @@ A separate authenticated status connection checks the existing pairing before th
 
 The build plugin in `build.mjs` disables the optional WebCodecs H.264 startup check in noVNC’s `core/util/browser.js`. Some Android WebViews leave the probe pending and block the local account page. The native HD decoder is independent. The pinned upstream source and the build-time change are included in the rebuild instructions below.
 
+## Display selection and rendering
+
+After authentication the viewer requests updates for the selected monitor. The Mac supplies its display arrangement, including the physical bounds of compatible mixed-density pairs. The viewer uses the server’s display descriptors or a layout matching the complete framebuffer. Unrecognized layouts keep the full desktop available. Native readers overlap up to four ordered 64 KiB chunks with rendering. The viewer stops requesting video after HD playback takes over.
+
 ## Rebuild
 
 Run these commands here in a clean checkout with Node.js and npm. The checked-in bundle means neither platform needs Node.js to build its app.

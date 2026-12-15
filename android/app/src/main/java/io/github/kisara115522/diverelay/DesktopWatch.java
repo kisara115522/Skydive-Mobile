@@ -75,6 +75,7 @@ final class DesktopWatch extends WebSocketListener {
                 if(status.opt("locked") instanceof Boolean){
                     var update=new JSONObject().put("locked",status.getBoolean("locked"));
                     if(status.optJSONArray("displays")!=null)update.put("displays",status.getJSONArray("displays"));
+                    if(status.optJSONArray("pixelDisplays")!=null)update.put("pixelDisplays",status.getJSONArray("pixelDisplays"));
                     state.accept("status:"+update);
                 }
                 if(sequence==1)ready.run();

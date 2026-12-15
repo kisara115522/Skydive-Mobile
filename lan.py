@@ -1,4 +1,4 @@
-"""Host-specific TLS identity for QR pairing over a local, private IPv4 network."""
+"""Host-specific TLS identity for QR pairing over a private IPv4 network."""
 from datetime import datetime, timezone, timedelta
 import ipaddress
 import os
@@ -9,6 +9,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import ifaddr
+
+from private_network import tailnet_ip
 
 
 def private_ip(value):
@@ -21,6 +23,11 @@ def private_ip(value):
 
 PRIVATE_NETWORKS = tuple(ipaddress.IPv4Network(s) for s in
                          ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+
+
+def local_ipv4():
+    return {ip.ip for adapter in ifaddr.get_adapters() for ip in adapter.ips
+            if isinstance(ip.ip, str) and tailnet_ip(ip.ip)}
 
 
 def select_address(choice):
@@ -39,8 +46,8 @@ def select_address(choice):
                        (", ".join(addresses) or "无"))
 
 
-def server_identity(address, folder=None):
-    if not private_ip(address):
+def server_identity(address, folder=None, *, direct=False):
+    if not (tailnet_ip(address) if direct else private_ip(address)):
         raise ValueError("Only private IPv4 addresses are allowed")
     addr = ipaddress.IPv4Address(address)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
