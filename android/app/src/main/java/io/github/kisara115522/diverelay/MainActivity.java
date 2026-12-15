@@ -588,7 +588,7 @@ public final class MainActivity extends Activity {
         release();
         ((ViewGroup)talk.getParent()).removeView(talk);
         floating=landscape;
-        if(floating)root.addView(talk,new FrameLayout.LayoutParams(dp(132),dp(48),Gravity.CENTER));
+        if(floating)root.addView(talk,new FrameLayout.LayoutParams(dp(132),dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         else bottom.addView(talk,dp(118),dp(56));
         talk.setVisibility(floating && audio.equals("off") ? View.GONE:View.VISIBLE);
         styleTalk();
@@ -628,8 +628,26 @@ public final class MainActivity extends Activity {
         placeTalk();
         rotate.setText(wide()?"竖屏":"横屏");
         int inset=dp(wide()?42:14);
+        var panel=(FrameLayout.LayoutParams)bottom.getLayoutParams();
+        panel.width=MATCH;
+        panel.bottomMargin=dp(24);
+        if(floating){
+            WindowInsets insets=root.getRootWindowInsets();
+            int safe=insets==null ? 0 : Build.VERSION.SDK_INT>=30 ?
+                insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom :
+                insets.getStableInsetBottom();
+            var pill=(FrameLayout.LayoutParams)talk.getLayoutParams();
+            pill.bottomMargin=Math.max(dp(16),safe+dp(8));
+            talk.setLayoutParams(pill);
+            int available=(root.getWidth()-pill.width)/2-inset-dp(12);
+            if(available>=dp(200)){
+                panel.width=Math.min(dp(250),available);
+                panel.bottomMargin=pill.bottomMargin;
+            }else panel.bottomMargin=pill.bottomMargin+pill.height+dp(10);
+        }
         FrameLayout.LayoutParams o=(FrameLayout.LayoutParams)operate.getLayoutParams();
         o.leftMargin=inset;
+        o.bottomMargin=panel.bottomMargin+dp(80);
         operate.setLayoutParams(o);
         for(View bar:new View[]{top,bottom}){
             FrameLayout.LayoutParams q=(FrameLayout.LayoutParams)bar.getLayoutParams();

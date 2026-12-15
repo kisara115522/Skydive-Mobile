@@ -631,8 +631,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         notice.frame = CGRect(x: (w-noticeWidth)/2, y: head.frame.maxY + 10,
                               width: noticeWidth, height: max(44, noticeHeight))
         if wide {
-            tools.frame = CGRect(x: edge, y: bottom-46, width: min(255, w*0.43), height: 46)
-            talk.frame = CGRect(x: (w-146)/2, y: (h-48)/2, width: 146, height: 48)
+            talk.frame = CGRect(x: (w-146)/2, y: bottom-48, width: 146, height: 48)
+            let room = talk.frame.minX - edge - 12
+            tools.frame = CGRect(x: edge, y: room >= 230 ? bottom-46 : talk.frame.minY-56,
+                                 width: room >= 230 ? min(255, room) : min(255, w-2*edge), height: 46)
         } else {
             tools.frame = CGRect(x: edge, y: bottom-156, width: w-2*edge, height: 46)
             talk.frame = CGRect(x: edge, y: bottom-94, width: w-2*edge, height: 58)

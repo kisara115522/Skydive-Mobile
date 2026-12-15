@@ -137,6 +137,8 @@ public final class LoginInstrument extends Instrumentation {
     // Test-only loopback fixture, in a disposable emulator with no user pairing.
     private void verifyPlayer() throws Exception {
         check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"),"emulator only");
+        if("http://127.0.0.1:18861".equals(Pairing.saved(app)))
+            runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
         check(Pairing.saved(app).isEmpty(),"use a fresh emulator without a saved host");
         String code="/#"+"x".repeat(32);
         android.view.View landing=app.landing;
@@ -149,12 +151,17 @@ public final class LoginInstrument extends Instrumentation {
         awaitUi(()->app.floating && !app.chrome && app.talk.isShown() && !app.top.isShown()
             && !app.bottom.isShown() && app.talk.getWidth()>0,"landscape controls");
         check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"horizontal center");
-        check(Math.abs(app.talk.getY()+app.talk.getHeight()/2f-app.root.getHeight()/2f)<3,"vertical center");
-        runOnMainSync(()->{app.bars(true,false);app.bars(false,false);});
+        int gap=app.root.getHeight()-app.talk.getBottom();
+        check(gap>=app.dp(16) && gap<=app.dp(80),"bottom safe area");
+        runOnMainSync(()->app.bars(true,false));
+        awaitUi(()->app.bottom.isShown() && (app.bottom.getRight()<app.talk.getLeft()
+            || app.bottom.getBottom()<app.talk.getTop()),"toolbar covers talk");
+        runOnMainSync(()->app.bars(false,false));
         awaitUi(()->app.talk.isShown() && !app.chrome,"talk hidden with HUD");
         runOnMainSync(()->app.disconnect("test"));
         awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"portrait after disconnect");
         runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
+        check(Pairing.prefs(app).edit().commit(),"wait for test pairing cleanup");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
