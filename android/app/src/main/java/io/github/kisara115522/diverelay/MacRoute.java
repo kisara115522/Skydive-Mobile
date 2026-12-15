@@ -24,9 +24,15 @@ final class MacRoute {
         return new InetSocketAddress(chosen,5900);
     }
 
-    static InetSocketAddress resolve(String origin) throws UnknownHostException {
+    static InetSocketAddress bound(InetAddress[] answers,String expected) throws UnknownHostException {
+        InetSocketAddress peer=select(answers);
+        if(!peer.getAddress().getHostAddress().equals(expected))throw new UnknownHostException("Mac address changed");
+        return peer;
+    }
+
+    static InetSocketAddress resolve(String origin,String expected) throws UnknownHostException {
         String name=RemoteLogin.host(origin,true);
         if(name==null) throw new UnknownHostException("Untrusted origin");
-        return select(InetAddress.getAllByName(name));
+        return bound(InetAddress.getAllByName(name+"."),expected);
     }
 }

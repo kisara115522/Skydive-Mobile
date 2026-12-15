@@ -13,7 +13,7 @@ final class MacLoginDialog {
         void ended(String message);
     }
     private final MainActivity app;
-    private final String origin;
+    private final String origin,peer;
     private final Dialog dialog;
     private final LoginCanvas canvas;
     private final TextView status;
@@ -23,7 +23,8 @@ final class MacLoginDialog {
     private boolean closed,connected,checking,playing;
     private final Runnable timeout=()->end("登录超时。请重新检查 Mac 屏幕共享。");
 
-    MacLoginDialog(MainActivity app,String origin,Events events) {
+    MacLoginDialog(MainActivity app,String origin,String peer,Events events) {
+        this.peer=peer;
         this.app=app;this.origin=origin;this.events=events;
         String host=RemoteLogin.host(origin,true);
         if(host==null || !origin.equals(Pairing.saved(app))) throw new IllegalArgumentException();
@@ -80,7 +81,7 @@ final class MacLoginDialog {
         switch(message) {
             case "ready":
                 if(!origin.equals(Pairing.saved(app))){end("配对已变更");return;}
-                pipe.open(origin);break;
+                pipe.open(origin,peer);break;
             case "next":pipe.read();break;
             case "authenticated":
                 connected=true;

@@ -31,6 +31,7 @@ class Session:
         self.last_click_beacon = 0
         self.lock_check = None
         self.lock_notice = None
+        self.tailnet_ip = None
         self.last_action = 0.
         self.last_action_beacon = 0
         self.started = self.pong = time.monotonic()
@@ -193,20 +194,22 @@ class SocketSession(Session):
                 t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)
             if self.lock_notice is not None:
-                await close_locked(self.ws, self.lock_notice)
+                await close_locked(self.ws, self.lock_notice, self.tailnet_ip)
             elif self.timed_out:
                 await self.ws.close(code=4002, message=b"Viewer heartbeat timeout")
             else:
                 await self.ws.close()
 
 
-async def close_locked(ws, tailnet):
+async def close_locked(ws, tailnet, tailnet_ip=None):
     if ws.closed:
         return
     sharing = await asyncio.to_thread(mac_session.sharing_enabled)
     try:
-        await asyncio.wait_for(ws.send_json({"type": "locked", "sharing": sharing,
-                                            "tailnet": bool(tailnet)}), 1)
+        status = {"type":"locked","sharing":sharing,"tailnet":bool(tailnet)}
+        if tailnet and sharing and tailnet_ip:
+            status["tailnetIPv4"] = tailnet_ip
+        await asyncio.wait_for(ws.send_json(status),1)
     except (ConnectionError, TimeoutError):
         pass
     finally:
@@ -233,6 +236,7 @@ class Host:
         self.locked = True
         self.last_probe = 0.
         self.tailnet = bool(getattr(options, "tailnet", False))
+        self.tailnet_ip = getattr(options,"tailnet_ip",None)
         self.auth = Auth(Devices(getattr(options,"state_dir",HOME)))
         self.session=self.device=None
         self.problem = None
@@ -285,7 +289,7 @@ class Host:
                 await ws.close(code=1008)
                 return ws
             await ws.send_json(dict(type="ready"))
-            await close_locked(ws, self.tailnet)
+            await close_locked(ws, self.tailnet, self.tailnet_ip)
             return ws
         if self.session or self.done.is_set():
             await ws.close(code=1013)
@@ -299,6 +303,7 @@ class Host:
             self.auth.commit(pub,method)
             self.device=pub
             session.lock_check=self.check_lock
+            session.tailnet_ip=self.tailnet_ip
             session.skydive=self.action_handler
             session.click=self.click_handler
             self.session=session
@@ -403,6 +408,9 @@ async def run(options, controller=None):
     if options.tailnet:
         state = await tailscale("status","--json")
         domains = state.get("CertDomains")
+        # Bind the separate desktop connection to this verified HTTPS peer.
+        options.tailnet_ip=next((ip for ip in state.get("Self",{}).get("TailscaleIPs",[])
+                                 if ip.startswith("100.") and ":" not in ip),None)
         if not domains or state["BackendState"] != "Running":
             raise RuntimeError("请先连接 Tailscale 并启用 HTTPS。")
         if port_occupied(await tailscale("serve","status","--json"), port):

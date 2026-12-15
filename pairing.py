@@ -93,4 +93,5 @@ class Auth:
     def commit(self,pub,method):
         if method=="enroll":
             self.devices.remember(pub)
-            self.token=""
+        # A resumed viewer also dismisses the enrollment sheet. Retire its code.
+        self.token=""

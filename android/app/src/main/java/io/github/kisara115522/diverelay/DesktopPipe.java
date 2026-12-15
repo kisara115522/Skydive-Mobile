@@ -26,11 +26,11 @@ final class DesktopPipe implements AutoCloseable {
         this.failure=failure;
     }
 
-    void open(String origin) {
+    void open(String origin,String peer) {
         if(closed || !started.compareAndSet(false,true)) return;
         reader.execute(()->{
             try {
-                var endpoint=MacRoute.resolve(origin);
+                var endpoint=MacRoute.resolve(origin,peer);
                 if(closed) return;
                 socket.connect(endpoint,9000);
                 socket.setTcpNoDelay(true);

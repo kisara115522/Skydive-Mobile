@@ -8,7 +8,7 @@ final class DesktopLoginTests: XCTestCase {
         try XCTUnwrap(Pairing("https://\(host):8443/#" + String(repeating: "a", count: 32))).withoutToken()
     }
 
-    private var locked: MacLock { MacLock(["sharing":true, "tailnet":true]) }
+    private var locked: MacLock { MacLock(["sharing":true, "tailnet":true, "tailnetIPv4":"100.65.0.2"]) }
 
     func testGrantRequiresAuthenticatedLockAndSameStoredIdentity() throws {
         let device = try enrolled()
@@ -19,7 +19,7 @@ final class DesktopLoginTests: XCTestCase {
         XCTAssertNil(DesktopGrant(signed: device, saved: try enrolled(), lock: locked))
         let initial = try XCTUnwrap(Pairing("https://example.taildemo.ts.net:8443/#" + String(repeating: "z", count: 32)))
         XCTAssertNil(DesktopGrant(signed: initial, saved: initial.withoutToken(), lock: locked))
-        for invalid in [MacLock(), MacLock(["sharing":true]), MacLock(["sharing":false,"tailnet":true]),
+        for invalid in [MacLock(["sharing":true,"tailnet":true]),MacLock(), MacLock(["sharing":true]), MacLock(["sharing":false,"tailnet":true]),
                         MacLock(["sharing":true,"tailnet":false]), MacLock(["sharing":1,"tailnet":true])] {
             XCTAssertNil(DesktopGrant(signed: device, saved: device, lock: invalid))
         }

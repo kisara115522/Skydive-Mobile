@@ -21,7 +21,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         void firstFrame();
         void status(String mode,int fps,int level,boolean active);
         void finish(String msg);
-        void locked(Boolean sharing,Boolean tailnet,String verified);
+        void locked(Boolean sharing,Boolean tailnet,String verified,String peer);
         void rect(double x,double y,double zoom);
         void audioError(int press);
         void skyMessage(String message);
@@ -110,7 +110,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             switch(type) {
                 case "locked":
                     locked(j.opt("sharing") instanceof Boolean ? j.getBoolean("sharing") : null,
-                           j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null);
+                           j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null, j.optString("tailnetIPv4",""));
                     break;
                 case "tick":
                     synchronized(this) {
@@ -158,13 +158,13 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         fail(response!=null && response.code()==403?"配对码已使用或设备不匹配":issue);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
-        if(code==4001 && ready) {locked(null,null);return;}
+        if(code==4001 && ready) {locked(null,null,null);return;}
         ws.close(code,null);
         fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":
             code==4002?"网络超时，请在 Mac 选择「1280 · 省流」":"Mac 已断开");
     }
     @Override public void onClosed(WebSocket ws,int code,String reason) {
-        if(code==4001 && ready) locked(null,null);
+        if(code==4001 && ready) locked(null,null,null);
         else fail("连接已结束");
     }
     @Override public void size(int w,int h) {ui.size(w,h);}
@@ -227,10 +227,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         int old=talk.end();
         if (old!=0) socket.send("{\"type\":\"up\",\"press\":"+old+"}");
     }
-    private synchronized void locked(Boolean sharing,Boolean tailnet) {
+    private synchronized void locked(Boolean sharing,Boolean tailnet,String peer) {
         if(closed)return;
         closeTransport();
-        ui.locked(sharing,tailnet,ready && pairing.matchesSavedDevice() ? pairing.origin : null);
+        ui.locked(sharing,tailnet,ready && pairing.matchesSavedDevice() ? pairing.origin : null,peer);
     }
     @Override public synchronized void fail(String reason) {
         if (closed) return;

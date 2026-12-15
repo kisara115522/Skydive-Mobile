@@ -6,15 +6,18 @@ import Network
 /// screen-sharing flags. A bare close, a scanned link, or stale UI is not enough.
 struct DesktopGrant: Equatable {
     let screen: SavedScreen
+    let peer: String
     private let publicKey: String
     private let origin: String
 
     init?(signed: Pairing, saved: Pairing?, lock: MacLock?) {
-        guard let saved, signed.secret == nil, saved.secret == nil,
+        guard let peer=lock?.peer, case .ipv4 = TailnetRoute.address(peer),
+              let saved, signed.secret == nil, saved.secret == nil,
               lock?.sharing == true, lock?.tailnet == true,
               signed.origin == saved.origin,
               let key = signed.greeting["publicKey"], saved.greeting["publicKey"] == key,
               let screen = SavedScreen(saved, lock: lock) else { return nil }
+        self.peer = peer
         self.screen = screen
         self.publicKey = key
         self.origin = saved.origin
@@ -78,7 +81,8 @@ enum TailnetRoute {
             results.append(String(cString: buffer))
             cursor = record.ai_next
         }
-        return choose(results)
+        guard let peer=choose(results),peer==address(grant.peer) else {return nil}
+        return peer
     }
 }
 

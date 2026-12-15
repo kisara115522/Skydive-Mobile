@@ -236,12 +236,17 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(voice.id,0)
             _,reject=await self.connect(token=token)
             self.assertEqual(reject.data,1008)
-            self.host.auth.expires=0
+            self.host.auth.renew()
+            unused=self.host.auth.token
+            self.assertTrue(unused)
             ws,msg=await self.connect("resume")
+            self.assertEqual(self.host.auth.token,"")
             self.assertEqual(msg.json()["type"],"ready")
             self.assertEqual(self.host.session.voice.id,0)
             await ws.close()
             await self.wait_idle()
+            _,reject=await self.connect(token=unused)
+            self.assertEqual(reject.data,1008)
             self.host.auth.devices.revoke_all()
             _,msg=await self.connect("resume")
             self.assertEqual(msg.data,1008)

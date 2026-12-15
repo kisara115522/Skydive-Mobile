@@ -31,6 +31,13 @@ public final class RemoteLoginTest {
             } catch(java.net.UnknownHostException expected) {}
         }
 
+        var sample=new java.net.InetAddress[]{java.net.InetAddress.getByName("100.65.0.2")};
+        assert MacRoute.bound(sample,"100.65.0.2").getPort()==5900;
+        for(String mismatch:new String[]{"100.65.0.3","",null}){
+            try {MacRoute.bound(sample,mismatch);throw new AssertionError("different Mac");}
+            catch(java.net.UnknownHostException expected){}
+        }
+
         var r=new RemoteLogin.ReturnCheck();
         r.background();
         assert !r.consume(origin);

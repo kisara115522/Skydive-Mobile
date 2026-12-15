@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
     boolean controlling;
     Link link;
     MacLoginDialog desktop;
-    String verifiedOrigin;
+    String verifiedOrigin,verifiedPeer;
     long lockedAt;
     int width=16,height=10;
     boolean chrome=true,live,floating;
@@ -237,7 +237,7 @@ public final class MainActivity extends Activity {
 
     boolean canSignIn(){
         return foreground && lockNotice && Boolean.TRUE.equals(screenSharing)
-            && Boolean.TRUE.equals(tailnet) && verifiedOrigin!=null
+            && Boolean.TRUE.equals(tailnet) && verifiedOrigin!=null && verifiedPeer!=null && !verifiedPeer.isEmpty()
             && verifiedOrigin.equals(Pairing.saved(this)) && Link.now()-lockedAt<120000
             && RemoteLogin.host(verifiedOrigin,true)!=null;
     }
@@ -253,7 +253,7 @@ public final class MainActivity extends Activity {
                     toast("状态已变化，请重新检查 Mac");return;
                 }
                 try{
-                    desktop=new MacLoginDialog(this,origin,new MacLoginDialog.Events(){
+                    desktop=new MacLoginDialog(this,origin,verifiedPeer,new MacLoginDialog.Events(){
                         public void checkDesktop(){
                             if(!foreground || !origin.equals(Pairing.saved(MainActivity.this))) {
                                 endLogin();return;
@@ -554,7 +554,8 @@ public final class MainActivity extends Activity {
         final int generation;
         Listener(int id){generation=id;}
         void post(Runnable action){ui.post(()->{if(generation==screenId)action.run();});}
-        public void locked(Boolean sharing,Boolean privateNetwork,String verified){post(()->{
+        public void locked(Boolean sharing,Boolean privateNetwork,String verified,String peer){post(()->{
+            verifiedPeer=peer;
             cancelRetry();link=null;
             lockNotice=true;screenSharing=sharing;tailnet=privateNetwork;
             lockedAt=Link.now();verifiedOrigin=verified;
