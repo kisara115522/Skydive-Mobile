@@ -27,7 +27,7 @@ struct SetupGuide: View {
         "tailscale":("下载 Tailscale","https://tailscale.com/download"),
         "dns":("打开 DNS 控制台","https://login.tailscale.com/admin/dns"),
         "source":("查看源码与安装步骤","https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login"),
-        "releases":("关注安装包更新","https://github.com/kisara115522/Skydive-Mobile/releases")
+        "releases":("下载最新安装包","https://github.com/kisara115522/Skydive-Mobile/releases")
     ]
     private var step: GuideStep { pages[index] }
     var body: some View {

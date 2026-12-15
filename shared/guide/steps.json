@@ -2,7 +2,7 @@
   {
     "title":"先在 Mac 上允许录屏",
     "image":"step-0",
-    "body":"按项目首页说明从源码构建，或打开已下载的 Mac 安装包。若提示无法验证开发者，先核实来源和文件完整性，再到「系统设置 → 隐私与安全性」点「仍要打开」。想用手机说话，勾选 Skydive Mobile Mic，保存工作并重启 Mac。\n\n打开「应用程序 → Skydive Mobile」，点「允许屏幕录制」。在系统设置里打开 Skydive Mobile，按提示重新打开 App。以后从菜单栏双箭头进入。",
+    "body":"从 GitHub Releases 下载 Mac PKG 和 Android APK，先在 Mac 双击 PKG。若提示无法验证开发者，先核实来源和文件完整性，再到「系统设置 → 隐私与安全性」点「仍要打开」。想用手机说话，勾选 Skydive Mobile Mic，保存工作并重启 Mac。\n\n打开「应用程序 → Skydive Mobile」，点「允许屏幕录制」。在系统设置里打开 Skydive Mobile，若提示「退出并重新打开」，只需重开 App。以后从菜单栏双箭头进入。",
     "actions":["source","releases"]
   },
   {
@@ -28,7 +28,7 @@
   {
     "title":"测音，再切到手机麦克风",
     "image":"mic",
-    "body":"竖起手机。iPhone 点「启用麦克风」，Android 点「按住测音」。允许麦克风后，再按住说句话，留意音量变化。\n\n回到 Mac，点「停止主机」，选「手机麦克风」再启动。点「将 Mac 声音输入切换到手机」，保留原来的扬声器输出。然后在手机点「连接 Mac」。",
+    "body":"竖起手机，点「按住测音」。允许麦克风后，再按住说句话，留意音量变化。\n\n回到 Mac，点「停止主机」，选「手机麦克风」再启动。点「将 Mac 声音输入切换到手机」，保留原来的扬声器输出。然后在手机点「连接 Mac」。",
     "android":"如果麦克风已关闭，打开本机设置，点「权限 → 麦克风 → 仅在使用中允许」。",
     "ios":"如果麦克风已关闭，打开本机设置，开启「麦克风」。",
     "actions":["settings"]
@@ -36,7 +36,7 @@
   {
     "title":"开始第一次语音对话",
     "image":"step-4",
-    "body":"Mac 登录 ChatGPT 并打开 Skydive。到「隐私与安全性 → 辅助功能」开启 Skydive Mobile。在 Mac 主机「设置」打开「允许已配对手机唤起 Skydive 和操作监听按钮」。确认 Skydive 输入为 Skydive Mobile Mic。\n\n手机轻点画面，选「Skydive → 开始监听」。看到监听开启，再按住底部按钮说话。松手停止送音，点「结束监听」结束对话。\n\n「⌥ 空格」单独发送一次 Mac 快捷键。用它时先检查 Mac 的快捷键绑定。",
+    "body":"Mac 登录 ChatGPT 并打开 Skydive。到「隐私与安全性 → 辅助功能」开启 Skydive Mobile。在 Mac 主机「设置」打开「允许已配对手机打开 Skydive 和发送语音快捷键」。确认 Skydive 输入为 Skydive Mobile Mic。\n\n手机轻点画面，选「Skydive → 开始监听」。看到监听开启，再按住底部按钮说话。松手停止送音，点「结束监听」结束对话。\n\n请先核对 Mac 快捷键。「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.（Shift + Command + 句号）。",
     "actions":[]
   },
   {

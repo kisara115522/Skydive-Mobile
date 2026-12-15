@@ -98,7 +98,7 @@ final class SetupGuide {
                 case "dns" -> "打开 DNS 控制台 ↗";
                 case "tailscale" -> "下载 Tailscale ↗";
                 case "source" -> "查看源码与安装步骤 ↗";
-                case "releases" -> "关注安装包更新 ↗";
+                case "releases" -> "下载最新安装包 ↗";
                 default -> null;
             };
             if(title!=null)content.addView(app.button(title,false,v->action(key)),app.lp(MATCH,WRAP,10));
