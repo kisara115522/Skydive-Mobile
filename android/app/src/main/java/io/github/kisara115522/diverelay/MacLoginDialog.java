@@ -94,7 +94,8 @@ final class MacLoginDialog {
                 status.setText("正在检查 Mac 桌面…");
                 events.checkDesktop();break;
             case "closed":end("屏幕共享已结束");break;
-            case "unsupported":end("此版本不支持当前 Mac 认证方式，请用其他查看器。");break;
+            case "viewerTimeout":end("手机登录页加载超时。请更新 Android System WebView 后再试，或点「其他查看器」。");break;
+            case "unsupported":end("这次屏幕共享需要其他认证方式。点「其他查看器」登录，再回来点「检查并重连」。");break;
             case "failure":end("登录未完成。请确认 Mac 账户和共享权限。");break;
             default:end("登录组件异常");
         }

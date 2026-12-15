@@ -171,7 +171,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
             banner.text = "正在检查 Mac 锁屏状态…"
             resumeHandler?()
         case "unsupported":
-            stop("Mac 未提供支持的用户认证方式，已断开。")
+            stop("这次屏幕共享需要其他认证方式。点「远程登录」使用 Screens 5，登录后回来重连。")
         case "failure":
             stop("屏幕共享认证或连接失败，已断开。")
         case "closed":

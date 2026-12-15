@@ -29,7 +29,7 @@ public final class LoginInstrument extends Instrumentation {
         runOnMainSync(()->canvas.evaluateJavascript(js,result::add));
         return result.poll(4,TimeUnit.SECONDS);
     }
-    private void load() throws Exception {
+    private void load(String version) throws Exception {
         replies.clear();
         runOnMainSync(()->{
             canvas=new LoginCanvas(app,replies::add);
@@ -48,8 +48,8 @@ public final class LoginInstrument extends Instrumentation {
         check("true".equals(eval("window.isSecureContext && !!crypto.subtle")),"WebCrypto unavailable");
         send("open");
         check("next".equals(read()),"initial receive");
-        send("RFB 003.008\n".getBytes(StandardCharsets.US_ASCII));
-        check(read().startsWith("data:"),"version response");
+        send(version.getBytes(StandardCharsets.US_ASCII));
+        check(read().equals("data:UkZCIDAwMy4wMDgK"),"version response");
         check("next".equals(read()),"read security list");
     }
     private void dispose(){
@@ -108,13 +108,17 @@ public final class LoginInstrument extends Instrumentation {
     }
     private void verify() throws Exception {
         for (byte type:new byte[]{1,2}) {
-            load();
+            load("RFB 003.008\n");
             send(new byte[]{1,type});
             check("unsupported".equals(read()),"weak security was accepted");
             dispose();
         }
-        load();
+        load("RFB 003.008\n");
         send(new byte[]{3,1,2,30});
+        check("data:Hg==".equals(read()),"Apple authentication not selected after legacy offers");
+        dispose();
+        load("RFB 003.889\n");
+        send(new byte[]{4,30,33,36,35});
         check("data:Hg==".equals(read()),"Apple authentication not selected");
         check("next".equals(read()),"client stopped");
         check("true".equals(eval("!document.getElementById('login').hidden && document.getElementById('pass').type==='password'")),

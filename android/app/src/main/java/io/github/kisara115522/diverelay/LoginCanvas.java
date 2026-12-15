@@ -88,7 +88,7 @@ final class LoginCanvas extends WebView {
         evaluateJavascript("window.SkyVNCAndroidReady === true",state->{
             if(disposed||port!=null)return;
             if (!"true".equals(state)){
-                if(attempt>=80)receiver.accept("unsupported");
+                if(attempt>=80)receiver.accept("viewerTimeout");
                 else main.postDelayed(()->attachWhenReady(attempt+1),75);
                 return;
             }

@@ -117,7 +117,9 @@ private final class FakeDesktop: DesktopTransport {
     private var packets: [Data]
 
     init(_ offeredType: UInt8) {
-        packets = [Data("RFB 003.008\n".utf8), Data([1, offeredType])]
+        packets = offeredType == 30
+            ? [Data("RFB 003.889\n".utf8), Data([4,30,33,36,35])]
+            : [Data("RFB 003.008\n".utf8), Data([1, offeredType])]
     }
 
     func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void) {
