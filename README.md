@@ -14,7 +14,13 @@
 
 [首次安装与权限图解](GETTING_STARTED.md)　·　[Mac 主机指南](mac/README.md)　·　[版本说明与校验值](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.1)
 
-<p align="center"><img src="assets/landscape.png" width="820" alt="Android 横屏查看 Mac 设计稿，半透明说话按钮固定在底部中央"></p>
+## 产品演示
+
+<p align="center">
+  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-zh.mp4"><img src="assets/demo/skydive-zh.gif" width="365" alt="Android 连接 Mac、横屏操控、按住说话与断线重连的 24 秒演示"></a>
+  <br>
+  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-zh.mp4"><strong>播放有声版 · 24 秒 · MP4</strong></a>
+</p>
 
 ## 移动工作空间
 

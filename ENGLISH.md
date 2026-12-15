@@ -14,7 +14,15 @@
 
 [Illustrated setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.en.md) · [Release notes and checksums](RELEASE_NOTES.en.md)
 
-<p align="center"><img src="assets/en/landscape.png" width="820" alt="Landscape view with push-to-talk at the bottom center"></p>
+## Product demo
+
+<p align="center">
+  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><img src="assets/demo/skydive-en.gif" width="365" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android"></a>
+  <br>
+  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><strong>Watch with sound · 24 seconds · MP4</strong></a>
+</p>
+
+The demo and setup guides use English reference views. The v0.4.1 apps display their controls in Chinese.
 
 ## A mobile workspace for Mac
 
@@ -25,8 +33,6 @@
 **Private connectivity** Pair on the same Wi-Fi network or use Tailscale for an end-to-end encrypted connection between Android and Mac. If the stream drops, the last frame stays visible. Select **Reconnect** to reconnect or **Return Home** to leave.
 
 ## First connection
-
-The illustrations use English labels to identify the corresponding controls in the Chinese interface of v0.4.1.
 
 1. Install the Mac PKG. For voice, include **Skydive Mobile Mic**. Launch Skydive Mobile from Applications and select **Allow Screen Recording**. Grant Screen Recording in System Settings. If macOS requests it, quit and reopen the app. The double chevron in the menu bar opens the host panel.
 2. Install the APK on Android. Connect both devices to the same Wi-Fi network. On the Mac, select **Same Network**, **Meter**, **Start Host** and **Add Phone**.
