@@ -36,11 +36,11 @@ struct Dashboard:View {
     }
     private var status:String {
         switch model.phase {
-        case .stopped:return "未启动"
-        case .starting:return "正在启动"
-        case .waiting:return model.locked ? "Mac 已锁定":"等待手机连接"
-        case .connected:return model.speaking ? "正在接收语音":model.streaming ? "正在共享屏幕":"正在连接"
-        case .stopping:return "正在停止"
+        case .stopped:return tr("未启动")
+        case .starting:return tr("正在启动")
+        case .waiting:return model.locked ? tr("Mac 已锁定"):tr("等待手机连接")
+        case .connected:return model.speaking ? tr("正在接收语音"):model.streaming ? tr("正在共享屏幕"):tr("正在连接")
+        case .stopping:return tr("正在停止")
         }
     }
 
@@ -50,6 +50,15 @@ struct Dashboard:View {
                 Image(systemName:"chevron.down.2").font(.system(size:20,weight:.black)).foregroundStyle(mint)
                 Text("Skydive Mobile").font(.system(size:20,weight:.bold))
                 Spacer()
+                Menu {
+                    Picker(tr("语言"),selection:$model.language){
+                        Text(tr("跟随系统")).tag("system")
+                        Text("简体中文").tag("zh")
+                        Text("English").tag("en")
+                    }
+                } label:{
+                    Image(systemName:"globe").accessibilityLabel(tr("语言"))
+                }.menuStyle(.borderlessButton).fixedSize().help(tr("选择语言"))
                 Circle().fill(model.speaking ? coral : model.online ? mint : secondary).frame(width:7,height:7)
                 Text(status).foregroundStyle(secondary).font(.system(size:13,weight:.medium))
             }
@@ -65,10 +74,10 @@ struct Dashboard:View {
                 })
             } else {
                 Picker("",selection:$page) {
-                    Text("主机").tag(0)
-                    Text("手机 · \(model.devices.count)").tag(1)
-                    Text("远程登录").tag(3)
-                    Text("设置").tag(2)
+                    Text(tr("主机")).tag(0)
+                    Text(tr("手机")+" · \(model.devices.count)").tag(1)
+                    Text(tr("远程登录")).tag(3)
+                    Text(tr("设置")).tag(2)
                 }.pickerStyle(.segmented).labelsHidden()
                 ScrollView(showsIndicators:false) {
                     VStack(alignment:.leading,spacing:15) {
@@ -79,25 +88,25 @@ struct Dashboard:View {
                         if !model.error.isEmpty {
                             HStack(alignment:.top) {
                                 Image(systemName:"exclamationmark.circle")
-                                Text(model.error).fixedSize(horizontal:false,vertical:true)
+                                Text(tr(model.error)).fixedSize(horizontal:false,vertical:true)
                                 Spacer()
                                 Button { model.error="" } label:{Image(systemName:"xmark")}.buttonStyle(.plain)
                             }.foregroundStyle(coral)
                         }
                         if !model.note.isEmpty {
-                            Text(model.note).font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
+                            Text(tr(model.note)).font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }
                 HStack(spacing:12) {
-                    Label(model.network=="tailnet" ? "Tailscale 私网":"局域网",systemImage:"lock.shield")
+                    Label(model.network=="tailnet" ? tr("Tailscale 私网"):tr("局域网"),systemImage:"lock.shield")
                     Spacer()
-                    Button("新手引导") {
+                    Button(tr("新手引导")) {
                         model.refresh()
                         UserDefaults.standard.set(true,forKey:"setupOpen")
                         page=4
                     }.buttonStyle(.plain).foregroundStyle(mint)
-                    Button("退出应用") { PermissionReturn.clear(); NSApp.terminate(nil) }.buttonStyle(.plain)
+                    Button(tr("退出应用")) { PermissionReturn.clear(); NSApp.terminate(nil) }.buttonStyle(.plain)
                 }.font(.caption).foregroundStyle(secondary)
             }
         }.padding(.horizontal,24).padding(.vertical,22)
@@ -107,19 +116,19 @@ struct Dashboard:View {
         .animation(.easeOut(duration:0.17),value:page)
         .onAppear { model.visiblePage=page }
         .onChange(of:page) { _,newPage in model.visiblePage=newPage }
-        .alert("撤销配对？",isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
-            Button("撤销",role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
-            Button("取消",role:.cancel){}
-        } message:{ _ in Text("对应手机的串流和新版内置登录授权将结束。外部查看器的会话需在系统屏幕共享中单独关闭。") }
-        .alert("停止主机",isPresented:$confirmStop) {
-            Button("停止并保留手机麦克风"){model.stop()}
-            Button("已结束监听，停止并恢复原输入"){model.stop(restoreAudio:true)}
-            Button("取消",role:.cancel){}
-        } message:{ Text("恢复原输入可能让正在监听的应用接收环境声音。") }
-        .alert("恢复 Mac 原输入？",isPresented:$confirmInput) {
-            Button("已结束监听，恢复原输入"){model.restoreInput(confirmed:true)}
-            Button("取消",role:.cancel){}
-        } message:{Text("请先确认 Skydive 已停止监听。")}
+        .alert(tr("撤销配对？"),isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
+            Button(tr("撤销"),role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
+            Button(tr("取消"),role:.cancel){}
+        } message:{ _ in Text(tr("对应手机的串流和新版内置登录授权将结束。外部查看器的会话需在系统屏幕共享中单独关闭。")) }
+        .alert(tr("停止主机"),isPresented:$confirmStop) {
+            Button(tr("停止并保留手机麦克风")){model.stop()}
+            Button(tr("已结束监听，停止并恢复原输入")){model.stop(restoreAudio:true)}
+            Button(tr("取消"),role:.cancel){}
+        } message:{ Text(tr("恢复原输入可能让正在监听的应用接收环境声音。")) }
+        .alert(tr("恢复 Mac 原输入？"),isPresented:$confirmInput) {
+            Button(tr("已结束监听，恢复原输入")){model.restoreInput(confirmed:true)}
+            Button(tr("取消"),role:.cancel){}
+        } message:{Text(tr("请先确认 Skydive 已停止监听。"))}
     }
 
     @ViewBuilder private var home:some View {
@@ -128,51 +137,51 @@ struct Dashboard:View {
                 Image(systemName:model.speaking ? "waveform" : "macbook.and.iphone")
                     .font(.system(size:38,weight:.regular)).foregroundStyle(model.speaking ? coral : mint)
                 VStack(alignment:.leading,spacing:6) {
-                    Text(model.locked ? "已暂停共享" : model.active.isEmpty ? (model.online ? "可随时重连":"连接你的手机"):"已连接 · "+String(model.active.prefix(8)).uppercased())
+                    Text(model.locked ? tr("已暂停共享") : model.active.isEmpty ? (model.online ? tr("可随时重连"):tr("连接你的手机")):tr("已连接 · ")+String(model.active.prefix(8)).uppercased())
                         .font(.system(size:20,weight:.semibold))
-                    Text(model.locked ? "解锁后可恢复连接" : model.online ? "仅在手机连接后共享画面" : "启动主机后，用手机扫码配对一次。")
+                    Text(model.locked ? tr("解锁后可恢复连接") : model.online ? tr("仅在手机连接后共享画面") : tr("启动主机后，用手机扫码配对一次。"))
                         .font(.callout).foregroundStyle(secondary)
                 }
             }
             if !model.readyForScreen {
-                Button("允许屏幕录制") {model.askScreen()}.buttonStyle(ActionStyle(primary:true))
+                Button(tr("允许屏幕录制")) {model.askScreen()}.buttonStyle(ActionStyle(primary:true))
             } else {
                 HStack(spacing:10) {
                     if model.online {
                         if model.active.isEmpty && !model.locked {
-                            Button("添加手机") {copied=false;model.send("pair")}
+                            Button(tr("添加手机")) {copied=false;model.send("pair")}
                                 .buttonStyle(ActionStyle(primary:true))
                         }
-                        Button("停止主机") {
+                        Button(tr("停止主机")) {
                             if model.usingMic && model.savedInput {confirmStop=true} else {model.stop()}
                         }.buttonStyle(ActionStyle(destructive:true))
                     } else {
-                        Button(model.started ? status:"启动主机") {model.start()}
+                        Button(model.started ? status:tr("启动主机")) {model.start()}
                             .buttonStyle(ActionStyle(primary:true)).disabled(model.started)
                     }
                 }
             }
         }.padding(17).background(card,in:RoundedRectangle(cornerRadius:18))
         VStack(alignment:.leading,spacing:13){
-            choice("连接方式") {
+            choice(tr("连接方式")) {
                 Picker("",selection:$model.network){
-                    Text("外出 · Tailscale").tag("tailnet")
-                    Text("同一网络").tag("lan")
+                    Text(tr("外出 · Tailscale")).tag("tailnet")
+                    Text(tr("同一网络")).tag("lan")
                 }.labelsHidden().pickerStyle(.segmented).frame(width:255)
             }
-            choice("共享屏幕"){
+            choice(tr("共享屏幕")){
                 Picker("",selection:$model.currentScreen) {
-                    Text("主显示器").tag("main")
+                    Text(tr("主显示器")).tag("main")
                     ForEach(model.screens.keys.sorted(),id:\.self){id in
                         Text(model.screens[id] ?? id).tag(id)
                     }
                 }.labelsHidden().frame(width:255)
             }
-            choice("手机声音"){
+            choice(tr("手机声音")){
                 Picker("",selection:$model.mode) {
-                    Text("仅测音").tag("meter")
-                    Text("手机麦克风").tag("mobile")
-                    Text("关闭").tag("off")
+                    Text(tr("仅测音")).tag("meter")
+                    Text(tr("手机麦克风")).tag("mobile")
+                    Text(tr("关闭音频")).tag("off")
                 }.labelsHidden().pickerStyle(.segmented).frame(width:255)
             }
         }.disabled(model.started).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
@@ -180,18 +189,18 @@ struct Dashboard:View {
             if !model.hasMic {
                 DriverHelp(model:model)
             } else if !model.usingMic {
-                Button("将 Mac 声音输入切换到手机") {model.changeInput()}.buttonStyle(ActionStyle())
+                Button(tr("将 Mac 声音输入切换到手机")) {model.changeInput()}.buttonStyle(ActionStyle())
             } else {
-                Label("当前输入为 Skydive Mobile Mic",systemImage:"mic.fill").foregroundStyle(mint)
+                Label(tr("当前输入为 Skydive Mobile Mic"),systemImage:"mic.fill").foregroundStyle(mint)
             }
         }
         HStack {
-            Button("打开 Skydive") {model.perform("open")}.buttonStyle(ActionStyle())
-            Button("结束监听") {model.perform("end")}.buttonStyle(ActionStyle())
+            Button(tr("打开 Skydive")) {model.perform("open")}.buttonStyle(ActionStyle())
+            Button(tr("结束监听")) {model.perform("end")}.buttonStyle(ActionStyle())
         }
-        Text(model.online ? "关闭窗口后主机会在菜单栏待命。手机停止送音不会结束 Skydive 监听。":
-            model.network=="tailnet" ? "外出使用时，请在两端登录同一个 Tailscale 账号并启用 HTTPS。" :
-            "手机和 Mac 需要在同一网络。外出前请改用 Tailscale 重新配对。")
+        Text(model.online ? tr("关闭窗口后主机会在菜单栏待命。手机停止送音不会结束 Skydive 监听。"):
+            model.network=="tailnet" ? tr("外出使用时，请在两端登录同一个 Tailscale 账号并启用 HTTPS。") :
+            tr("手机和 Mac 需要在同一网络。外出前请改用 Tailscale 重新配对。"))
             .foregroundStyle(secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
     }
 
@@ -200,18 +209,18 @@ struct Dashboard:View {
     }
     private var pairing:some View {
         VStack(spacing:15) {
-            Text("配对新手机").font(.title2.bold())
-            Text("手机打开 Skydive Mobile，点「扫描配对码」。").foregroundStyle(secondary)
+            Text(tr("配对新手机")).font(.title2.bold())
+            Text(tr("手机打开 Skydive Mobile，点「扫描配对码」。")).foregroundStyle(secondary)
             if let image=Self.qr(model.pairLink) {
                 Image(nsImage:image).interpolation(.none).resizable().frame(width:240,height:240)
                     .padding(22).background(.white,in:RoundedRectangle(cornerRadius:18))
             }
             TimelineView(.periodic(from:.now,by:1)){ _ in
                 let secs=max(0,Int(model.expires.timeIntervalSinceNow))
-                Text(String(format:"一次有效  ·  %d:%02d",secs/60,secs%60)).monospacedDigit().foregroundStyle(mint)
+                Text(String(format:tr("一次有效  ·  %d:%02d"),secs/60,secs%60)).monospacedDigit().foregroundStyle(mint)
             }
             HStack {
-                Button(copied ? "已复制":"复制配对链接") {
+                Button(copied ? tr("已复制"):tr("复制配对链接")) {
                     let board=NSPasteboard.general
                     board.prepareForNewContents(with:.currentHostOnly)
                     board.setString(model.pairLink,forType:.string)
@@ -221,7 +230,7 @@ struct Dashboard:View {
                         if board.changeCount==stamp {board.clearContents()}
                     }
                 }.buttonStyle(ActionStyle())
-                Button("取消配对") {model.hideCode()}.buttonStyle(ActionStyle())
+                Button(tr("取消配对")) {model.hideCode()}.buttonStyle(ActionStyle())
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity)
     }
@@ -239,8 +248,8 @@ struct Dashboard:View {
         if model.devices.isEmpty {
             VStack(spacing:18){
                 Image(systemName:"iphone").font(.system(size:42)).foregroundStyle(mint)
-                Text(model.online ? "还没有已配对的手机":"启动主机后查看已配对的手机")
-                Button(model.online ? "添加手机":"返回主机") {
+                Text(model.online ? tr("还没有已配对的手机"):tr("启动主机后查看已配对的手机"))
+                Button(model.online ? tr("添加手机"):tr("返回主机")) {
                     if model.online {copied=false;model.send("pair")} else {page=0}
                 }.buttonStyle(ActionStyle(primary:true)).frame(width:180).disabled(model.locked)
             }.padding(.top,88).frame(maxWidth:.infinity)
@@ -249,77 +258,77 @@ struct Dashboard:View {
                 HStack(spacing:12){
                     Image(systemName:"iphone").font(.title2).foregroundStyle(mint)
                     VStack(alignment:.leading,spacing:4){
-                        Text(model.active==id ? "正在连接的手机":"已配对手机")
+                        Text(model.active==id ? tr("正在连接的手机"):tr("已配对手机"))
                         Text(id.uppercased()).font(.system(.caption,design:.monospaced)).foregroundStyle(secondary)
                     }
                     Spacer()
-                    Button("撤销"){revoke=id}.disabled(!model.online)
+                    Button(tr("撤销")){revoke=id}.disabled(!model.online)
                 }.padding(14).background(card,in:RoundedRectangle(cornerRadius:13))
             }
-            Button("添加另一部手机"){copied=false;model.send("pair")}
+            Button(tr("添加另一部手机")){copied=false;model.send("pair")}
                 .buttonStyle(ActionStyle()).disabled(!model.online || !model.active.isEmpty || model.locked)
-            Button("撤销全部配对"){revoke="all"}.buttonStyle(ActionStyle(destructive:true)).disabled(!model.online)
-            Text("每台手机使用独立密钥。一次只允许一台手机观看。").foregroundStyle(secondary)
+            Button(tr("撤销全部配对")){revoke="all"}.buttonStyle(ActionStyle(destructive:true)).disabled(!model.online)
+            Text(tr("每台手机使用独立密钥。一次只允许一台手机观看。")).foregroundStyle(secondary)
         }
     }
 
     private var remoteLogin: some View {
         VStack(alignment:.leading,spacing:15) {
-            Label("锁屏后，从手机登录",systemImage:"lock.desktopcomputer")
+            Label(tr("锁屏后，从手机登录"),systemImage:"lock.desktopcomputer")
                 .font(.title3.bold())
-            Text("锁屏时停止画面和语音。只有已配对的手机能检查状态。")
+            Text(tr("锁屏时停止画面和语音。只有已配对的手机能检查状态。"))
                 .foregroundStyle(secondary)
             VStack(alignment:.leading,spacing:13) {
-                Label(model.sharingDetected ? "检测到系统屏幕共享服务" : model.checkedSharing ? "未检测到系统屏幕共享" : "正在检查系统服务",
+                Label(model.sharingDetected ? tr("检测到系统屏幕共享服务") : model.checkedSharing ? tr("未检测到系统屏幕共享") : tr("正在检查系统服务"),
                       systemImage:model.sharingDetected ? "checkmark.circle" : "exclamationmark.circle")
                     .foregroundStyle(model.sharingDetected ? mint:coral)
-                Text("在系统设置的「通用 → 共享」中打开屏幕共享，访问范围选「仅这些用户」，只添加自己的 Mac 账号。保留 Mac 账户认证，使用 Tailscale 私网连接。")
+                Text(tr("在系统设置的「通用 → 共享」中打开屏幕共享，访问范围选「仅这些用户」，只添加自己的 Mac 账号。保留 Mac 账户认证，使用 Tailscale 私网连接。"))
                     .font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
                 HStack {
-                    Button("打开共享设置"){model.openSharingSettings()}.buttonStyle(ActionStyle(primary:true))
-                    Button("重新检查"){model.checkSharing()}.buttonStyle(ActionStyle())
+                    Button(tr("打开共享设置")){model.openSharingSettings()}.buttonStyle(ActionStyle(primary:true))
+                    Button(tr("重新检查")){model.checkSharing()}.buttonStyle(ActionStyle())
                 }
             }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
-            Text("出门前验证一次").font(.headline)
-            Text("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。")
+            Text(tr("出门前验证一次")).font(.headline)
+            Text(tr("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。"))
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
-            Text("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。")
+            Text(tr("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。"))
                 .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
         }
     }
 
     @ViewBuilder private var settings:some View {
         VStack(alignment:.leading,spacing:14){
-            Toggle("登录时启动",isOn:Binding(get:{model.login},set:model.setLogin))
-            Toggle("主机启动时打开 Skydive",isOn:$model.launchSky)
-            Toggle("允许已配对手机打开 Skydive 和发送语音快捷键",isOn:$model.allowActions)
-            Toggle("允许已配对手机点击共享屏幕（需要辅助功能）",isOn:$model.allowClicks)
-            Toggle("手机麦克风模式下自动切换 Mac 输入",isOn:$model.switchMic).disabled(model.started)
+            Toggle(tr("登录时启动"),isOn:Binding(get:{model.login},set:model.setLogin))
+            Toggle(tr("主机启动时打开 Skydive"),isOn:$model.launchSky)
+            Toggle(tr("允许已配对手机打开 Skydive 和发送语音快捷键"),isOn:$model.allowActions)
+            Toggle(tr("允许已配对手机点击共享屏幕（需要辅助功能）"),isOn:$model.allowClicks)
+            Toggle(tr("手机麦克风模式下自动切换 Mac 输入"),isOn:$model.switchMic).disabled(model.started)
             Divider()
-            choice("串流宽度") {
+            choice(tr("串流宽度")) {
                 Picker("",selection:$model.width) {
-                    Text("1280 · 省流").tag(1280)
-                    Text("1920 · 标准").tag(1920)
-                    Text("2560 · 高清").tag(2560)
+                    Text(tr("1280 · 省流")).tag(1280)
+                    Text(tr("1920 · 标准")).tag(1920)
+                    Text(tr("2560 · 高清")).tag(2560)
                 }.pickerStyle(.segmented).labelsHidden().frame(width:285)
             }.disabled(model.started)
         }.toggleStyle(.switch).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
         VStack(spacing:13) {
-            choice(model.readyForScreen ? "屏幕录制已允许":"未允许屏幕录制") {
-                Button("系统设置"){model.privacy("ScreenCapture")}
+            choice(model.readyForScreen ? tr("屏幕录制已允许"):tr("未允许屏幕录制")) {
+                Button(tr("系统设置")){model.privacy("ScreenCapture")}
             }
-            choice(model.access ? "辅助功能已允许":"辅助功能 · 快捷键和点击需要") {
-                Button("系统设置"){model.privacy("Accessibility")}
+            choice(model.access ? tr("辅助功能已允许"):tr("辅助功能 · 快捷键和点击需要")) {
+                Button(tr("系统设置")){model.privacy("Accessibility")}
             }
-            choice(model.hasMic ? "已安装 Skydive Mobile Mic":"未检测到手机麦克风") {
-                Button("声音设置"){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.Sound-Settings.extension")!)}
+            choice(model.hasMic ? tr("已安装 Skydive Mobile Mic"):tr("未检测到手机麦克风")) {
+                Button(tr("声音设置")){NSWorkspace.shared.open(URL(string:"x-apple.systempreferences:com.apple.Sound-Settings.extension")!)}
             }
-            choice("麦克风与权限") {
-                Button("刷新"){model.refresh()}
-                Button("恢复原输入"){confirmInput=true}.disabled(model.started || !model.savedInput)
+            choice(tr("麦克风与权限")) {
+                Button(tr("刷新")){model.refresh()}
+                Button(tr("恢复原输入")){confirmInput=true}.disabled(model.started || !model.savedInput)
             }
         }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
-        Text("更改串流设置前请先停止主机。Mac 需保持唤醒、登录且已解锁。首次使用请先在 ChatGPT 中完成 Skydive 授权。")
+        Text(tr("更改串流设置前请先停止主机。Mac 需保持唤醒、登录且已解锁。首次使用请先在 ChatGPT 中完成 Skydive 授权。"))
             .foregroundStyle(secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
     }
 }

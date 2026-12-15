@@ -47,16 +47,12 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         item.button?.sendAction(on:[.leftMouseUp,.rightMouseUp])
         host.statusChanged={ [weak self] state in self?.setIcon(state) }
         setIcon("off")
-        let menu=NSMenu()
-        let app=NSMenuItem()
-        let actions=NSMenu()
-        actions.addItem(withTitle:"退出 Skydive Mobile",action:#selector(quit),keyEquivalent:"q").target=self
-        app.submenu=actions;menu.addItem(app)
-        let edit=NSMenuItem()
-        let edits=NSMenu(title:"编辑")
-        edits.addItem(withTitle:"拷贝",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
-        edit.submenu=edits;menu.addItem(edit)
-        NSApp.mainMenu=menu
+        buildMenu()
+        host.languageChanged={ [weak self] in
+            guard let self else {return}
+            self.buildMenu()
+            self.setIcon(self.host.speaking ? "talk" : self.host.active.isEmpty ? "waiting":"connected")
+        }
         let center=NSWorkspace.shared.notificationCenter
         observe(center,NSWorkspace.willSleepNotification){$0.suspend(sleep:true)}
         observe(center,NSWorkspace.didWakeNotification){$0.suspend(sleep:false)}
@@ -69,6 +65,18 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         if !host.started || returning || UserDefaults.standard.bool(forKey:"setupOpen") {show()}
     }
 
+    private func buildMenu() {
+        let menu=NSMenu()
+        let app=NSMenuItem()
+        let actions=NSMenu()
+        actions.addItem(withTitle:tr("退出 Skydive Mobile"),action:#selector(quit),keyEquivalent:"q").target=self
+        app.submenu=actions;menu.addItem(app)
+        let edit=NSMenuItem()
+        let edits=NSMenu(title:tr("编辑"))
+        edits.addItem(withTitle:tr("拷贝"),action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.submenu=edits;menu.addItem(edit)
+        NSApp.mainMenu=menu
+    }
     @objc private func quit() {
         cancelPermissionWatch()
         NSApp.terminate(nil)
@@ -130,20 +138,20 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
         image.isTemplate=false
         item.button?.image=image
         item.button?.setAccessibilityLabel("Skydive Mobile")
-        item.button?.toolTip=state=="talk" ? "Skydive Mobile · 正在送音" :
-            active ? "Skydive Mobile · 正在共享屏幕":"Skydive Mobile"
+        item.button?.toolTip=state=="talk" ? tr("Skydive Mobile · 正在送音") :
+            active ? tr("Skydive Mobile · 正在共享屏幕"):"Skydive Mobile"
     }
     @objc private func clicked() {
         if NSApp.currentEvent?.type == .rightMouseUp {
             let menu=NSMenu()
-            let showItem=menu.addItem(withTitle:"打开主机",action:#selector(show),keyEquivalent:"")
+            let showItem=menu.addItem(withTitle:tr("打开主机"),action:#selector(show),keyEquivalent:"")
             showItem.target=self
             if host.started {
-                let stop=menu.addItem(withTitle:"停止共享",action:#selector(stopNow),keyEquivalent:"")
+                let stop=menu.addItem(withTitle:tr("停止共享"),action:#selector(stopNow),keyEquivalent:"")
                 stop.target=self
             }
             menu.addItem(.separator())
-            menu.addItem(withTitle:"退出",action:#selector(quit),keyEquivalent:"q").target=self
+            menu.addItem(withTitle:tr("退出"),action:#selector(quit),keyEquivalent:"q").target=self
             item.menu=menu;item.button?.performClick(nil);item.menu=nil
         } else if window.isVisible && window.isKeyWindow {window.close()}
         else {show()}
