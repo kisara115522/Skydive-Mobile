@@ -69,11 +69,24 @@ final class AppDelegate:NSObject,NSApplicationDelegate,NSWindowDelegate {
     }
     private func setIcon(_ state:String) {
         let active=state=="connected" || state=="talk"
-        let symbol=state=="talk" ? "waveform.circle.fill":active ? "rectangle.inset.filled.and.person.filled":"macbook.and.iphone"
-        item.button?.image=NSImage(systemSymbolName:symbol,accessibilityDescription:"Skydive Mobile")
-            ?? NSImage(systemSymbolName:"display",accessibilityDescription:"Skydive Mobile")
-        item.button?.contentTintColor=active ? .systemMint:nil
-        item.button?.toolTip=active ? "Skydive Mobile · 正在共享屏幕":"Skydive Mobile"
+        let icon=NSApp.applicationIconImage!
+        let image=NSImage(size:NSSize(width:22,height:22),flipped:false) { rect in
+            icon.draw(in:rect)
+            if active {
+                let dot=NSBezierPath(ovalIn:NSRect(x:14,y:1,width:7,height:7))
+                NSColor.black.withAlphaComponent(0.8).setStroke()
+                dot.lineWidth=2
+                dot.stroke()
+                (state=="talk" ? NSColor.systemOrange : NSColor.systemMint).setFill()
+                dot.fill()
+            }
+            return true
+        }
+        image.isTemplate=false
+        item.button?.image=image
+        item.button?.setAccessibilityLabel("Skydive Mobile")
+        item.button?.toolTip=state=="talk" ? "Skydive Mobile · 正在送音" :
+            active ? "Skydive Mobile · 正在共享屏幕":"Skydive Mobile"
     }
     @objc private func clicked() {
         if NSApp.currentEvent?.type == .rightMouseUp {
