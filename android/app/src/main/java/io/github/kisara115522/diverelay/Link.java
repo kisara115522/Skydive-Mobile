@@ -26,7 +26,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         void locked(Boolean sharing,Boolean tailnet,String verified,String peer);
         void rect(double x,double y,double zoom);
         void audioError(int press);
-        void skyMessage(String message);
+        void skyMessage(String message,boolean ok);
     }
 
     static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -84,7 +84,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     boolean canControl() { return control && first==0 && !closed; }
     void skydive(String action) {
         if(!canControl() || now()-last>300 || now()<busyUntil) {
-            ui.skyMessage(tr("请等待连接就绪或上一条操作完成"));return;
+            ui.skyMessage(tr("请等待连接就绪或上一条操作完成"),false);return;
         }
         busyUntil=now()+7400;
         socket.send("{\"type\":\"skydive\",\"action\":\""+action+"\",\"beacon\":"+beacon+"}");
@@ -164,7 +164,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     break;
                 case "skydive":
                     busyUntil=0;
-                    ui.skyMessage(tr(j.optString("message","请查看 Mac 画面")));
+                    ui.skyMessage(tr(j.optString("message","请查看 Mac 画面")),j.optBoolean("ok",false));
                     break;
                 case "gate":
                     synchronized(this) {

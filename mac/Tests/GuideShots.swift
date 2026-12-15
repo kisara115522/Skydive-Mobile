@@ -36,12 +36,18 @@ struct GuideShots {
         }
         model.readyForScreen=true
         try save("host")
+        UserDefaults.standard.set(2,forKey:"setupStep")
+        try save("firewall",4)
         UserDefaults.standard.set(1,forKey:"setupStep")
         model.network="tailnet"
         try save("tailscale",4)
         model.networkAction="dns"
         model.error="私网已连接。选择「IP 直连」可直接配对。若要用域名，在 DNS 控制台开启 MagicDNS 和 HTTPS Certificates。"
         try save("https")
+        precondition(GuideTopic.issue(model.error,action:model.networkAction)?.open=="dns")
+        precondition(GuideTopic.issue(tr("未检测到手机麦克风"))?.open=="driver")
+        precondition(GuideTopic.issue(tr("请先允许屏幕录制，并按系统提示重新打开应用。"))?.open=="screen")
+        precondition(GuideTopic.all.count >= 18)
         model.network="headscale"
         model.directIP=""
         try save("headscale",4)

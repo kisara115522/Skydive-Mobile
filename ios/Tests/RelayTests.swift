@@ -21,8 +21,37 @@ final class RelayTests: XCTestCase {
             XCTAssertEqual(SkydiveAction.end.title,english ? "End Listening":"结束监听")
             XCTAssertEqual(tr("按住说话"),english ? "Hold to Talk":"按住说话")
             let steps=try GuideStep.load()
-            XCTAssertEqual(steps.first?.title,english ? "Allow Screen Recording on your Mac":"先在 Mac 上允许录屏")
+            XCTAssertEqual(steps.first?.title,english ? "Allow Screen Recording on Mac":"授权 Mac 共享屏幕")
             for step in steps {XCTAssertNotNil(step.picture,step.image)}
+        }
+    }
+
+    @MainActor
+    func testVoiceViewportAndGuideRoutes() throws {
+        let original=AppLanguage.selection
+        defer {AppLanguage.choose(original)}
+        for locale in ["en","zh"] {
+            AppLanguage.choose(locale)
+            let steps=try GuideStep.load()
+            for (key,target) in [("未收到画面，请检查 Mac 录屏权限和网络。","screen"),
+                                 ("麦克风设备不可用，请切换到测音模式。","sound"),
+                                 ("身份验证失败","pair"), ("连接已断开","offline")] {
+                let topic=GuideRoute.topic(tr(key))
+                XCTAssertEqual(topic,target)
+                XCTAssertTrue(steps.contains { step in step.help.contains {$0.open==topic} })
+            }
+        }
+        for bounds in [CGRect(x:0,y:0,width:844,height:390),
+                       CGRect(x:0,y:0,width:390,height:844),CGRect(x:0,y:0,width:1024,height:768)] {
+            for size in [CGSize(width:1920,height:1080), CGSize(width:720,height:1280),
+                         CGSize(width:3024,height:1964),CGSize(width:3440,height:1440)] {
+                let limit=bounds.height-(bounds.width>bounds.height ? 77:141)
+                let frame=RelayController.desktopFrame(canvas:bounds,video:size,limit:limit)
+                let content=AVMakeRect(aspectRatio:size,insideRect:frame)
+                XCTAssertLessThanOrEqual(content.maxY,limit+0.01)
+                XCTAssertEqual(content.midX,bounds.midX,accuracy:0.01)
+                XCTAssertGreaterThanOrEqual(content.minY,-0.01)
+            }
         }
     }
 

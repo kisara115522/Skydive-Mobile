@@ -77,7 +77,7 @@ struct NetworkRecovery: View {
         VStack(alignment:.leading,spacing:9) {
             HStack(alignment:.top) {
                 Image(systemName:"exclamationmark.circle")
-                Text(tr(model.error)).fixedSize(horizontal:false,vertical:true)
+                GuideIssue(model:model,message:model.error,action:model.networkAction)
                 Spacer(minLength:2)
                 Button {model.clearNetworkIssue()} label: {Image(systemName:"xmark")}
                     .buttonStyle(.plain).accessibilityLabel(tr("关闭"))

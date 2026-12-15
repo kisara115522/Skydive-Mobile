@@ -65,14 +65,14 @@ public final class MainActivity extends Activity {
         if(!foreground || !wantsConnection || live || connecting || retries>=5 || Pairing.saved(this).isEmpty())return;
         ui.removeCallbacks(retry);
         int delay=Math.min(16,1<<retries++);
-        help.setText(tr("等待 ")+delay+tr(" 秒后重连 · 点此取消"));
-        help.setOnClickListener(v->{cancelRetry();showHome(tr("已取消重连"));});
+        retryHint.setVisibility(View.VISIBLE);
+        retryHint.setText(tr("等待 ")+delay+tr(" 秒后重连 · 取消"));
         ui.postDelayed(retry,delay*1000L);
     }
     double x=.5,y=.5,z=1;
     long lastView;
     String audio="off";
-    final Runnable hide=()->{if(live&&link!=null&&heldPress==0&&wide())bars(false);};
+    final Runnable hide=()->{if(live&&link!=null&&(wide() || heldPress!=0)&&(heldPress==0||liveMic))bars(false);};
     final Runnable finalView=()->{if(link!=null) link.view(x,y,z);};
 
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -113,7 +113,79 @@ public final class MainActivity extends Activity {
     }
     void gap(LinearLayout l,int size) {l.addView(new Space(this),dp(size),1);}
     void grow(LinearLayout l,View v) {l.addView(v,new LinearLayout.LayoutParams(0,WRAP,1));}
+    android.app.Dialog guideWindow;
+    private View playerIssue;
+    private TextView retryHint;
+    void openGuide(String topic){
+        if(isDestroyed() || isFinishing() || guideWindow!=null)return;
+        if(!live && offline==null)cancelRetry();
+        cancelPointer();
+        release();
+        clearIssue();
+        if(retryHint!=null)retryHint.setVisibility(View.GONE);
+        try {new SetupGuide(this).open(topic);}
+        catch(Exception ex){
+            guideWindow=null;
+            new android.app.AlertDialog.Builder(this)
+                .setMessage(tr("指南加载失败，请使用在线图文教程。"))
+                .setPositiveButton(tr("在线图文教程"),(dialog,i)->onlineGuide())
+                .setNegativeButton(tr("关闭"),null).show();
+        }
+    }
+    void onlineGuide(){
+        String page=Language.english()?"GETTING_STARTED.en.md":"GETTING_STARTED.md";
+        String url="https://github.com/kisara115522/Skydive-Mobile/blob/main/"+page;
+        try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+        catch(android.content.ActivityNotFoundException e){toast(tr("请在浏览器打开 ")+url);}
+    }
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_SHORT).show();}
+    void explain(TextView view,String message,String fallback){
+        String topic=Language.guideTopic(message,fallback);
+        view.setText(message+"\n"+tr("查看图文教程")+"  ›");
+        view.setTextColor(MINT);
+        view.setMinHeight(dp(44));
+        view.setOnClickListener(v->openGuide(topic));
+        view.setFocusable(true);
+    }
+    void clearIssue(){
+        if(playerIssue!=null){
+            root.removeView(playerIssue);
+            playerIssue=null;
+        }
+    }
+    void problem(String message,String topic){
+        if(offline!=null){explain(connectionIssue,message,topic);return;}
+        if(!live){explain(help,message,topic);return;}
+        clearIssue();
+        var tip=text("",14,MINT,true);
+        LinearLayout banner=box(false);
+        playerIssue=banner;
+        banner.setBackground(bg(0xf0112227,16));
+        tip.setGravity(Gravity.CENTER_VERTICAL);
+        tip.setPadding(dp(14),dp(9),0,dp(9));
+        grow(banner,tip);
+        TextView dismiss=button("×",false,v->clearIssue());
+        dismiss.setPadding(0,0,0,0);
+        dismiss.setBackgroundColor(Color.TRANSPARENT);
+        dismiss.setContentDescription(tr("关闭"));
+        banner.addView(dismiss,dp(48),dp(48));
+        explain(tip,message,topic);
+        int room=Math.max(dp(160),root.getWidth()-dp(48));
+        var layout=new FrameLayout.LayoutParams(Math.min(room,dp(430)),WRAP,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        layout.topMargin=top.getTop()+dp(51);
+        root.addView(banner,layout);
+        tip.announceForAccessibility(tip.getText());
+        banner.postDelayed(()->{if(playerIssue==banner)clearIssue();},10000);
+    }
+    void homeInfo(String message){
+        String topic=Language.guideTopic(message,null);
+        if(topic!=null){explain(help,message,topic);return;}
+        help.setOnClickListener(null);
+        help.setClickable(false);
+        help.setFocusable(false);
+        help.setTextColor(DIM);
+        help.setText(message.isEmpty()?tr("麦克风默认关闭，可切换按键语音和实时语音"):message);
+    }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -153,13 +225,13 @@ public final class MainActivity extends Activity {
         boolean reuse=offline==null && connecting && homeKnown==known && !homeLocked && !lockNotice;
         offline=null;
         connecting=false;
+        clearIssue();
         if(surface!=null){root.removeView(surface);surface=null;}
         root.setOnTouchListener(null);
         CaptureSettings.apply(getWindow(),!known || capture.allowed(CaptureSettings.Page.HOME));
         if(reuse) {
             setConnecting(false);
-            help.setText(error);
-            help.setTextColor(0xffffad98);
+            homeInfo(error);
             return;
         }
         root.removeAllViews();
@@ -200,6 +272,7 @@ public final class MainActivity extends Activity {
                 tr("画面与语音已暂停。登录正在运行 Skydive 的 Mac 用户后，可切回高清。");
             TextView state=text(guidance,15,WHITE,false);
             state.setGravity(Gravity.CENTER);
+            if(!canSignIn())explain(state,guidance,"sharing");
             home.addView(state,lp(MATCH,WRAP,18));
         }
         home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(22),1.3f));
@@ -237,6 +310,10 @@ public final class MainActivity extends Activity {
         help.setGravity(Gravity.CENTER);
         help.setMinHeight(dp(42));
         home.addView(help,lp(MATCH,WRAP,10));
+        if(!error.isEmpty())homeInfo(error);
+        retryHint=button(tr("取消自动重连"),false,v->{cancelRetry();showHome(tr("已取消重连"));});
+        retryHint.setVisibility(View.GONE);
+        home.addView(retryHint,lp(MATCH,WRAP,4));
         TextView language=button(Language.english()?"Language · EN":"语言 · 中文",false,v->chooseLanguage());
         language.setTextSize(13);
         language.setTextColor(MINT);
@@ -255,9 +332,7 @@ public final class MainActivity extends Activity {
         settings.addView(screenshots,lp(WRAP,dp(46),0));
         home.addView(settings,lp(WRAP,WRAP,0));
         actions.addView(button(tr("图文教程"),false,v->{
-            cancelRetry();
-            try {new SetupGuide(this).open();}
-            catch(Exception e){toast(tr("请在 Mac 打开「新手引导」"));}
+            openGuide(null);
         }),lp(MATCH,dp(46),12));
     }
 
@@ -286,9 +361,10 @@ public final class MainActivity extends Activity {
                 for(int j=0;j<row.getChildCount();j++)row.getChildAt(j).setEnabled(!pending);
             }
         }
+        if(retryHint!=null)retryHint.setVisibility(View.GONE);
         help.setOnClickListener(null);
         help.setClickable(false);
-        if(pending){help.setText(tr("正在连接 Mac，等待画面…"));help.setTextColor(MINT);}
+        if(pending){help.setText(tr("正在连接 Mac 并载入桌面…"));help.setTextColor(MINT);}
     }
 
     void cancelConnect(){
@@ -321,7 +397,7 @@ public final class MainActivity extends Activity {
             .setMessage(RemoteLogin.host(origin,true)+tr("\n\n请确认这是你自己的 Mac。登录组件通过 Tailscale 直连此主机，仅本次使用密码。解锁后自动切回高清。断开或切到后台可能使 Mac 重新锁屏。"))
             .setPositiveButton(tr("继续"),(d,i)->{
                 if(!canSignIn() || !origin.equals(verifiedOrigin) || desktop!=null){
-                    toast(tr("状态已变化，请重新检查 Mac"));return;
+                    problem(tr("状态已变化，请重新检查 Mac"),"login");return;
                 }
                 try{
                     desktop=new MacLoginDialog(this,origin,verifiedPeer,new MacLoginDialog.Events(){
@@ -339,7 +415,7 @@ public final class MainActivity extends Activity {
                         }
                     });
                     desktop.open();
-                }catch(RuntimeException e){endLogin();toast(tr("登录组件不可用，请更新 Android System WebView 或使用其他查看器。"));}
+                }catch(RuntimeException e){endLogin();problem(tr("登录组件不可用，请更新 Android System WebView 或使用其他查看器。"),"login");}
             })
             .setNegativeButton(tr("取消"),null).show();
     }
@@ -394,16 +470,17 @@ public final class MainActivity extends Activity {
                 .setMessage(tr("可自行安装支持 Mac 用户认证的可信远程桌面应用。已有其他应用时，复制地址后手动连接。"))
                 .setPositiveButton(tr("复制 Mac 地址"),(d,i)->getSystemService(android.content.ClipboardManager.class)
                     .setPrimaryClip(android.content.ClipData.newPlainText("Mac",RemoteLogin.host(origin,tailnet))))
+                .setNeutralButton(tr("查看图文教程"),(d,i)->openGuide("login"))
                 .setNegativeButton(tr("关闭"),null).show();
             return;
         }
-        new android.app.AlertDialog.Builder(this).setTitle(tr("选择你信任的查看器"))
+        new android.app.AlertDialog.Builder(this).setTitle(tr("选择受信任的查看器"))
             .setItems(names.toArray(new String[0]),(d,i)->{
                 if(!origin.equals(Pairing.saved(this)))return;
                 loginReturn.opening(origin);
                 try {startActivity(targets.get(i));}
                 catch(android.content.ActivityNotFoundException|SecurityException ex){
-                    loginReturn.cancel();toast(tr("无法打开查看器，请复制地址手动连接"));
+                    loginReturn.cancel();problem(tr("无法打开查看器，请复制地址手动连接"),"login");
                 }
             }).setNegativeButton(tr("取消"),null).show();
     }
@@ -434,7 +511,7 @@ public final class MainActivity extends Activity {
         link.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
         new android.app.AlertDialog.Builder(this)
             .setTitle(tr("手动输入配对链接"))
-            .setMessage(tr("在 Mac 点「添加手机 → 复制配对链接」。完整链接含地址和一次性配对码，单独输入 IP 无法配对。"))
+            .setMessage(tr("在 Mac 上选择「添加手机 → 复制配对链接」。请输入包含地址与一次性配对码的完整链接。"))
             .setView(link)
             .setPositiveButton(tr("确认 Mac 地址"),(dialog,i)->confirmHost(link.getText().toString()))
             .setNegativeButton(tr("取消"),null).show();
@@ -442,7 +519,7 @@ public final class MainActivity extends Activity {
     void pasteLink(){
         var clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
         CharSequence value=clip!=null && clip.getItemCount()>0 ? clip.getItemAt(0).getText():null;
-        if(value==null || value.length()>2048){help.setText(tr("请先复制 Mac 上的配对链接"));return;}
+        if(value==null || value.length()>2048){explain(help,tr("请先复制 Mac 上的配对链接"),"pair");return;}
         confirmHost(value.toString());
     }
     void confirmHost(String raw){
@@ -450,10 +527,10 @@ public final class MainActivity extends Activity {
         try{
             String address=new Pairing(this,raw).origin;
             new android.app.AlertDialog.Builder(this).setTitle(tr("确认 Mac 地址"))
-                .setMessage(address+"\n"+(homeKnown?tr("连接成功后将替换已配对的 Mac。"):tr("确认这是你自己 Mac 上的地址。")))
+                .setMessage(address+"\n"+(homeKnown?tr("连接成功后将替换已配对的 Mac。"):tr("请核对地址与本机生成的配对信息。")))
                 .setPositiveButton(tr("连接"),(d,i)->connect(raw))
                 .setNegativeButton(tr("取消"),null).show();
-        }catch(RuntimeException e){help.setText(tr("请使用 Mac 主机生成的完整配对链接"));}
+        }catch(RuntimeException e){explain(help,tr("请使用 Mac 主机生成的完整配对链接"),"pair");}
     }
 
     private static final int PICK_IMAGE=128;
@@ -464,13 +541,13 @@ public final class MainActivity extends Activity {
             choose=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*");
         }
         try {startActivityForResult(choose,PICK_IMAGE);}
-        catch(android.content.ActivityNotFoundException ex){help.setText(tr("未找到照片选择器，请粘贴链接。"));}
+        catch(android.content.ActivityNotFoundException ex){explain(help,tr("未找到照片选择器，请粘贴链接。"),"pair");}
     }
     @Override protected void onActivityResult(int code,int result,Intent data) {
         super.onActivityResult(code,result,data);
         if(code!=PICK_IMAGE || result!=RESULT_OK || data==null || live)return;
         int generation=screenId;
-        help.setText(tr("正在本机识别…"));
+        homeInfo(tr("正在本机识别…"));
         new Thread(()->{
             try {
                 String text=Gallery.read(getContentResolver(),data.getData());
@@ -481,11 +558,11 @@ public final class MainActivity extends Activity {
                     throw new IllegalArgumentException();
                 ui.post(()->{
                     if(isFinishing() || isDestroyed() || generation!=screenId)return;
-                    help.setText(tr("麦克风默认关闭，可切换按键语音和实时语音"));
+                    homeInfo("");
                     confirmHost(text);
                 });
             } catch (Exception ex) {
-                ui.post(()->{if(generation==screenId)help.setText(tr("请选一张只含一个清晰配对码的图片"));});
+                ui.post(()->{if(generation==screenId)explain(help,tr("请选一张只含一个清晰配对码的图片"),"pair");});
             }
         },"Local QR").start();
     }
@@ -495,11 +572,12 @@ public final class MainActivity extends Activity {
             .addOnSuccessListener(code->{if(code.getRawValue()!=null)confirmHost(code.getRawValue());})
             .addOnFailureListener(e->{
                 if(isFinishing() || isDestroyed() || connecting || live)return;
-                new android.app.AlertDialog.Builder(this).setTitle(tr("换种方式配对"))
-                    .setMessage(tr("扫码需要 Google Play 服务。也可以选一张 Mac 配对码截图，或粘贴配对链接。"))
-                    .setPositiveButton(tr("从相册识别"),(d,i)->pickImage())
-                    .setNeutralButton(tr("粘贴链接"),(d,i)->pasteLink())
-                    .setNegativeButton(tr("取消"),null).show();
+                new android.app.AlertDialog.Builder(this).setTitle(tr("扫码服务不可用"))
+                    .setItems(new String[]{tr("从相册识别"),tr("粘贴链接"),tr("查看图文教程")},(dialog,index)->{
+                        if(index==0)pickImage();
+                        else if(index==1)pasteLink();
+                        else openGuide("pair");
+                    }).setNegativeButton(tr("取消"),null).show();
             });
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
@@ -509,16 +587,17 @@ public final class MainActivity extends Activity {
             toast(tr("麦克风已就绪，请再次操作语音按钮"));return;
         }
         new android.app.AlertDialog.Builder(this).setTitle(tr("开启手机麦克风"))
-            .setMessage(tr("在「权限 → 麦克风」选择「仅在使用中允许」，回到画面后再按住说话。"))
+            .setMessage(tr("在「权限 → 麦克风」中选择「仅在使用中允许」。返回播放器后，使用语音按钮开启麦克风。"))
             .setPositiveButton(tr("打开本机设置"),(d,i)->SetupGuide.openSettings(this))
+            .setNeutralButton(tr("查看图文教程"),(d,i)->openGuide("sound"))
             .setNegativeButton(tr("继续观看"),null).show();
     }
     void connect(String raw) {
         if(link!=null || live || connecting || isFinishing() || isDestroyed())return;
-        if(raw!=null && raw.isBlank()){help.setText(tr("请先粘贴 Mac 生成的配对链接"));return;}
+        if(raw!=null && raw.isBlank()){explain(help,tr("请先粘贴 Mac 生成的配对链接"),"pair");return;}
         final Pairing pair;
         try{pair=new Pairing(this,raw);}catch(RuntimeException e){
-            if(offline!=null)leavePlayer(tr("请重新配对这台 Mac"));else help.setText(tr("无效的配对链接"));
+            if(offline!=null)leavePlayer(tr("请重新配对这台 Mac"));else explain(help,tr("无效的配对链接"),"pair");
             return;
         }
         ui.removeCallbacks(retry);
@@ -529,6 +608,8 @@ public final class MainActivity extends Activity {
         if(offline!=null){
             reconnectButton.setEnabled(false);
             reconnectButton.setText(tr("正在重连…"));
+            connectionIssue.setOnClickListener(null);
+            connectionIssue.setClickable(false);
             connectionIssue.setText(tr("正在等待 Mac 画面"));
             try {link=new Link(pair,surface.getHolder().getSurface(),new Listener(generation));}
             catch(RuntimeException e){showOffline(tr("请确认主机在线后重试"));}
@@ -639,11 +720,11 @@ public final class MainActivity extends Activity {
         x=y=.5;z=1;chrome=true;
         operate=button(tr("操控"),false,v->{
             if(!controlling && (link==null || !link.canClick())){
-                toast(tr("请在 Mac 主机「设置」允许已配对手机操控鼠标"));
+                problem(tr("鼠标控制未启用。请在 Mac 主机设置中允许已配对手机操控鼠标。"),"mouse");
                 return;
             }
             if(!controlling && !link.canPoint()){
-                toast(tr("请更新 Mac 主机以使用虚拟鼠标"));
+                problem(tr("虚拟鼠标需要更新 Mac 主机"),"mouse");
                 return;
             }
             release();
@@ -705,11 +786,13 @@ public final class MainActivity extends Activity {
         public void rect(double cx,double cy,double zoom){post(()->{
             if(Link.now()-lastView>60){x=cx;y=cy;z=zoom;}
         });}
-        public void skyMessage(String message){post(()->toast(message));}
+        public void skyMessage(String message,boolean ok){
+            post(()->{if(ok)toast(message);else problem(message,"chatgpt");});
+        }
         public void audioError(int id){post(()->{
             if(heldPress!=id)return;
             release();
-            toast(tr("语音已暂停，请检查连接和麦克风权限。"));
+            problem(tr("语音已暂停，请检查连接和麦克风权限。"),"sound");
         });}
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
@@ -722,13 +805,14 @@ public final class MainActivity extends Activity {
                 status.setText(hasMenu ? "Skydive" : mode.equals("meter")?tr("仅测音"):enabled?tr("已连接"):tr("仅观看"));
                 status.setEnabled(hasMenu);
                 if(hasMenu!=showMenu){showMenu=hasMenu;PlayerChrome.button(status,"menu",hasMenu);}
-                modeText.setText(active?tr("电平  ")+(level*100/32768)+"%":width+" × "+height);
+                String input=tr("电平  ")+Math.max(0,Math.min(100,(int)(level*100L/32768)))+"%";
+                modeText.setText(active?input:width+" × "+height);
                 details.setText(String.format(Locale.ROOT,"%d fps  ·  %.1f×",fps,z));
                 if(changed || enabled!=talk.isEnabled()){
                     if(!enabled || mode.equals("meter")){release();liveMic=false;}
-                    updateVoiceMode();
-                    styleTalk();
+                    layoutVideo();
                 }
+                if(heldPress!=0 && mode.equals("meter"))talk.setText(input);
             });
         }
     }
@@ -743,6 +827,7 @@ public final class MainActivity extends Activity {
         audio="off";
         ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        clearIssue();
         if(offline==null){
             root.setOnTouchListener(null);
             for(View v:new View[]{top,bottom,operate,talk,voiceMode,topShade,bottomShade})root.removeView(v);
@@ -765,7 +850,7 @@ public final class MainActivity extends Activity {
                 Math.min(root.getWidth(),root.getHeight())-dp(24)),WRAP,Gravity.CENTER));
             root.addView(offline,MATCH,MATCH);
         }
-        connectionIssue.setText(reason);
+        explain(connectionIssue,reason,"offline");
         reconnectButton.setEnabled(true);
         reconnectButton.setText(tr("重新连接"));
     }
@@ -776,6 +861,7 @@ public final class MainActivity extends Activity {
     }
     void startVoice(){
         cancelPointer();
+        clearIssue();
         if(heldPress!=0 || !live || !foreground || !hasWindowFocus() || link==null || !link.hasFrame()
                 || audio.equals("off") || (liveMic && audio.equals("meter")))return;
         if(liveMic && controlling)setControl(false);
@@ -784,10 +870,10 @@ public final class MainActivity extends Activity {
             return; // A permission grant never starts the microphone.
         }
         heldPress=link.down();
-        if(heldPress==0){toast(tr("连接还没就绪，请稍后再按住说话"));return;}
+        if(heldPress==0){problem(tr("连接尚未就绪。请等待桌面画面载入后启动语音。"),"sound");return;}
         ui.removeCallbacks(hide);
         styleTalk();
-        if(floating)bars(false);
+        bars(false,false);
     }
     void release() {
         if(link!=null)link.release();
@@ -798,12 +884,12 @@ public final class MainActivity extends Activity {
         release();
         if(controlling)setControl(false);
         if(audio.equals("meter") || audio.equals("off")){
-            toast(tr("切换到实时语音前，请在 Mac 选「手机麦克风」并启动主机。"));
+            problem(tr("实时语音需要在 Mac 启用「手机麦克风」模式。"),"sound");
             return;
         }
         liveMic=!liveMic;
         updateVoiceMode();styleTalk();bars(true);
-        toast(liveMic?tr("已切换到实时语音。轻点底部按钮开麦，再点一次关闭。"):tr("按住说话，松开静音。"));
+        talk.announceForAccessibility(liveMic?tr("实时语音"):tr("按键语音"));
     }
     void tool(TextView view,String label,String kind,boolean selected,boolean iconOnly){
         view.setText(iconOnly?"":label);
@@ -820,7 +906,7 @@ public final class MainActivity extends Activity {
         boolean sending=heldPress!=0,enabled=!audio.equals("off");
         talk.setEnabled(enabled);
         talk.setVisibility(enabled ? View.VISIBLE:View.GONE);
-        talk.setText(liveMic ? (sending?tr("正在送音 · 点按关闭"):tr("点击开麦")) :
+        talk.setText(liveMic ? (sending?tr("语音传输中 · 静音"):tr("开启麦克风")) :
             sending?tr("松开停止"):audio.equals("meter")?tr("按住测音"):tr("按住说话"));
         PlayerChrome.voice(talk,liveMic,sending,floating);
     }
@@ -831,7 +917,7 @@ public final class MainActivity extends Activity {
         cancelPointer();
         controlling=enabled;
         if(pointer!=null)pointer.setVisibility(enabled?View.VISIBLE:View.GONE);
-        if(enabled)toast(tr("滑动移动指针，轻点单击，长按拖拽。双指缩放或平移。"));
+        if(enabled)toast(tr("单指移动指针，轻触单击，长按拖拽。双指缩放或平移。"));
         styleControl();
         operate.setVisibility(chrome || controlling ? View.VISIBLE:View.GONE);
     }
@@ -851,7 +937,7 @@ public final class MainActivity extends Activity {
             bar.animate().alpha(visible?1:0).setDuration(145)
                 .withEndAction(()->{if(!visible)bar.setVisibility(View.GONE);}).start();
         }
-        if(visible && heldPress==0 && wide())ui.postDelayed(hide,2700);
+        if(visible && (heldPress==0 || liveMic) && (wide() || heldPress!=0))ui.postDelayed(hide,2700);
     }
     void requestDisconnect(){
         if(desktop!=null)desktop.requestDisconnect();
@@ -860,9 +946,6 @@ public final class MainActivity extends Activity {
     void disconnect(String reason){cancelRetry();endLogin();if(link!=null)link.fail(reason);}
     void layoutVideo(){
         if(!live || root.getWidth()==0 || root.getHeight()==0 || surface==null || width<1 || height<1)return;
-        double s=Math.min(root.getWidth()/(double)width,root.getHeight()/(double)height);
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams((int)(width*s),(int)(height*s),Gravity.CENTER);
-        surface.setLayoutParams(p);
         boolean rotated=floating!=wide();
         floating=wide();
         if(rotated)release();
@@ -879,6 +962,12 @@ public final class MainActivity extends Activity {
         int room=root.getWidth()-2*side;
         int pillWidth=Math.min(room,dp(floating?164:184));
         int pillHeight=dp(floating?48:56);
+        int reserve=audio.equals("off")?0:edge+pillHeight+dp(5);
+        VideoLayout image=VideoLayout.fit(root.getWidth(),root.getHeight(),width,height,reserve);
+        var video=new FrameLayout.LayoutParams(image.width,image.height,Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        video.topMargin=image.top;
+        surface.setLayoutParams(video);
+        if(pointer!=null)pointer.invalidate();
         int wing=(room-pillWidth)/2-dp(10);
         boolean sameRow=floating && wing>=dp(174);
         int toolsY=sameRow?edge:edge+pillHeight+dp(12);
@@ -931,8 +1020,8 @@ public final class MainActivity extends Activity {
         var zoom=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d) {
                 double dz=Math.max(1,Math.min(4,z*d.getScaleFactor()));
-                double dx=(d.getFocusX()-root.getWidth()/2.)/surface.getWidth();
-                double dy=(d.getFocusY()-root.getHeight()/2.)/surface.getHeight();
+                double dx=(d.getFocusX()-surface.getLeft()-surface.getWidth()/2.)/surface.getWidth();
+                double dy=(d.getFocusY()-surface.getTop()-surface.getHeight()/2.)/surface.getHeight();
                 setView(x+dx*(1/z-1/dz),y+dy*(1/z-1/dz),dz);
                 return true;
             }
@@ -946,10 +1035,12 @@ public final class MainActivity extends Activity {
                 return true;
             }
             public boolean onDoubleTap(MotionEvent e) {
-                if(controlling || !live || generation!=screenId)return true;
+                if(controlling || !live || generation!=screenId || surface==null ||
+                        e.getX()<surface.getLeft() || e.getX()>=surface.getRight() ||
+                        e.getY()<surface.getTop() || e.getY()>=surface.getBottom())return true;
                 if(z>1.05)setView(.5,.5,1);
-                else setView(.5+(e.getX()-root.getWidth()/2.)/surface.getWidth(),
-                     .5+(e.getY()-root.getHeight()/2.)/surface.getHeight(),2);
+                else setView(.5+(e.getX()-surface.getLeft()-surface.getWidth()/2.)/surface.getWidth(),
+                     .5+(e.getY()-surface.getTop()-surface.getHeight()/2.)/surface.getHeight(),2);
                 return true;
             }
             public boolean onScroll(MotionEvent a,MotionEvent b,float dx,float dy){

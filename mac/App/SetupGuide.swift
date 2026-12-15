@@ -5,7 +5,7 @@ struct SetupGuide: View {
     @Binding var step: Int
     let leave: (Int) -> Void
     let stop: () -> Void
-    private let titles = [tr("让手机看到 Mac"), tr("选择连接方式"), tr("把两台设备连起来"), tr("试试手机麦克风"), tr("和 Skydive 说话"), tr("按需开启更多功能")]
+    private let titles = [tr("屏幕录制权限"), tr("选择连接方式"), tr("连接与配对"), tr("麦克风与语音"), tr("Skydive 语音控制"), tr("桌面操控与远程登录")]
     private let icons = ["rectangle.on.rectangle", "wifi", "qrcode.viewfinder", "waveform", "mic", "cursorarrow.click"]
     private let accent = Color(red: 0.51, green: 0.95, blue: 0.78)
     private var index: Int { min(max(0, step), titles.count - 1) }
@@ -27,8 +27,12 @@ struct SetupGuide: View {
             Label(titles[index], systemImage: icons[index]).font(.title2.bold())
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if model.hasNetworkIssue && index != 1 {
-                        NetworkRecovery(model:model) { step=1 }
+                    if model.hasNetworkIssue {
+                        if index==1 {
+                            GuideIssue(model:model,message:model.error,action:model.networkAction).foregroundStyle(.orange)
+                        } else {
+                            NetworkRecovery(model:model) { step=1 }
+                        }
                     }
                     switch index {
                     case 0: permissions
@@ -38,13 +42,13 @@ struct SetupGuide: View {
                     case 4: skydive
                     default: extra
                     }
-                    if !model.error.isEmpty && !model.hasNetworkIssue { Text(tr(model.error)).foregroundStyle(.orange) }
-                    if !model.note.isEmpty { Text(tr(model.note)).foregroundStyle(accent) }
+                    if !model.error.isEmpty && !model.hasNetworkIssue { GuideIssue(model:model,message:model.error).foregroundStyle(.orange) }
+                    if !model.note.isEmpty { GuideFeedback(model:model).foregroundStyle(accent) }
                     Text(tr("权限与常见问题")).font(.headline)
                     GuideHelp(model:model,keys:[
                         ["screen","install"], ["local","tailscale","dns","direct"],
                         ["firewall","port","pair","offline"], ["sound","driver"],
-                        ["access","chatgpt"], ["mouse","sharing","login"]
+                        ["access","chatgpt"], ["mouse","video","sharing","login"]
                     ][index])
                 }.frame(maxWidth: .infinity, alignment: .leading)
                  .font(.system(size: 14)).lineSpacing(3).padding(.bottom, 4)
@@ -70,7 +74,7 @@ struct SetupGuide: View {
 
     private var permissions: some View {
         Group {
-            Text(tr("屏幕录制让已配对的手机看到你选择的显示器。只看桌面时，完成前三步即可。"))
+            Text(tr("屏幕录制权限用于向已配对的手机共享所选显示器。完成前三步即可查看桌面。"))
             status(model.readyForScreen ? tr("屏幕录制已允许") : tr("等待录屏授权"), model.readyForScreen)
             Text(tr("在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」打开 Skydive Mobile。若系统提示「退出并重新打开」，只需重开 App。授权后会回到这一步。"))
             HStack {
@@ -80,8 +84,8 @@ struct SetupGuide: View {
                 Button(tr("重新检查")) { model.refresh() }.buttonStyle(ActionStyle())
             }
             Divider()
-            Label(tr("在哪里找到主机？"), systemImage:"menubar.rectangle").font(.headline)
-            Text(tr("关闭窗口后，点 Mac 屏幕右上角的双箭头图标就能回来。绿点表示共享画面，橙点表示接收语音。"))
+            Label(tr("主机面板入口"), systemImage:"menubar.rectangle").font(.headline)
+            Text(tr("点击菜单栏双箭头可重新打开主机面板。绿色表示正在共享画面，橙色表示正在接收语音。"))
         }
     }
 
@@ -89,7 +93,7 @@ struct SetupGuide: View {
         Group {
             NetworkPicker(model:model)
             if model.network=="lan" {
-                Text(tr("手机和 Mac 连上同一个 Wi-Fi。本地网络权限用于手机与 Mac 直接通信。若系统询问，点「允许」。"))
+                Text(tr("请将手机和 Mac 接入同一 Wi-Fi。本地网络权限用于两端直接通信。收到系统提示时，选择「允许」。"))
                 Button(tr("打开本地网络权限")) { model.privacy("LocalNetwork") }.buttonStyle(ActionStyle())
             } else if model.network=="headscale" {
                 Text(tr("适用于官方 Tailscale 和自建 Headscale，无需 MagicDNS 或 Serve。用同一账号将两端连入同一私网，确认都显示 Connected。"))
@@ -106,7 +110,7 @@ struct SetupGuide: View {
             }.disabled(model.started)
             if model.started {
                 Button(tr("停止主机后更改")) { stop() }.buttonStyle(ActionStyle())
-            } else { Text(tr("选好要看的屏幕。换连接方式后，请在下一步重新扫码。")).foregroundStyle(.secondary) }
+            } else { Text(tr("请选择共享显示器。切换连接方式后，请重新扫码配对。")).foregroundStyle(.secondary) }
         }
     }
 
@@ -117,7 +121,7 @@ struct SetupGuide: View {
                 Button(tr("返回录屏授权")) { step=0 }.buttonStyle(ActionStyle())
             } else if !model.online {
                 if model.network != "tailnet" {FirewallTip(model:model)}
-                Text(tr("第一次建议用「仅测音」。手机看到 Mac 后，按住测音就能检查音量。"))
+                Text(tr("首次连接建议选择「仅测音」。连接成功后，按住手机上的测音按钮检查输入电平。"))
                 Picker(tr("手机声音"),selection:$model.mode) {
                     Text(tr("仅测音")).tag("meter")
                     Text(tr("手机麦克风")).tag("mobile")
@@ -134,13 +138,13 @@ struct SetupGuide: View {
             }
             status(model.streaming ? tr("正在共享画面") : tr("等待手机连接"), model.streaming)
             Text(tr("用手机打开 Skydive Mobile，扫 Mac 上的二维码。也可以点「从相册识别」选一张配对码截图。每个码可用一次，5 分钟内有效。"))
-            Text(tr("配对过的手机直接点「连接 Mac」。换手机时，先断开正在观看的那一台。")).foregroundStyle(.secondary)
+            Text(tr("已配对设备可选择「连接 Mac」。切换手机前，请断开当前设备。")).foregroundStyle(.secondary)
         }
     }
 
     private var microphone: some View {
         Group {
-            Text(tr("竖起手机，点「按住测音」。授权后再按住说句话，看到音量变化就可以切换输入。"))
+            Text(tr("在手机上选择「按住测音」并允许麦克风访问。再次按住按钮进行语音测试，确认电平随声音变化。"))
             status(model.hasMic ? tr("已安装 Skydive Mobile Mic") : tr("等待识别 Skydive Mobile Mic"),model.hasMic)
             if !model.hasMic {DriverHelp(model:model)}
             status(tr("主机使用「手机麦克风」"),model.online && model.mode=="mobile")
@@ -174,7 +178,7 @@ struct SetupGuide: View {
                 Button(tr("打开 Skydive")) { model.perform("open") }.buttonStyle(ActionStyle())
             }
             Toggle(tr("允许已配对手机打开 Skydive 和发送语音快捷键"),isOn:$model.allowActions)
-            Text(tr("手机「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.。按键语音松手静音。选择实时语音后，点底部按钮开麦，再点一次静音。"))
+            Text(tr("「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.。按键模式下松开即静音。实时模式下轻触底部按钮开启麦克风，再次轻触静音。"))
             Text(tr("结束时点「Skydive → 结束监听」，确认 Mac 停止监听后再停主机。")).foregroundStyle(accent)
         }
     }
@@ -234,6 +238,7 @@ struct DriverHelp: View {
                 }
             }
             model.refresh()
+            model.actionFailed = !model.hasMic
             model.note=model.hasMic ? tr("Skydive Mobile Mic 已就绪。") : tr("请在「声音设置 → 输入」检查 Skydive Mobile Mic，随后点「重新检查」。")
         }
     }

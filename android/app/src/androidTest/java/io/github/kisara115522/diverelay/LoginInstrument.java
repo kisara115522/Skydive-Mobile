@@ -196,6 +196,7 @@ public final class LoginInstrument extends Instrumentation {
         runOnMainSync(()->app.connect("http://127.0.0.1:18861"+code));
         awaitUi(()->app.live && app.talk.isEnabled(),"no decoded frame");
         check(!secure(),"desktop capture permission");
+        awaitUi(()->app.surface.getHeight()>0 && app.surface.getBottom()<app.talk.getTop(),"mic covered portrait desktop");
         awaitUi(()->app.talk.isShown() && app.talk.getWidth()>0,"voice button in portrait");
         check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"portrait center");
         runOnMainSync(()->{
@@ -213,6 +214,19 @@ public final class LoginInstrument extends Instrumentation {
         check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"horizontal center");
         int gap=app.root.getHeight()-app.talk.getBottom();
         check(gap>=app.dp(16) && gap<=app.dp(80),"bottom safe area");
+        awaitUi(()->app.surface.getBottom()<app.talk.getTop(),"mic covered landscape desktop");
+        final int videoHeight=app.surface.getHeight();
+        runOnMainSync(()->{
+            app.heldPress=17;
+            app.styleTalk();
+            check(app.surface.getBottom()<app.talk.getTop(),"active mic overlaps video");
+            app.new Listener(app.screenId).status("meter",30,16384,true);
+        });
+        awaitUi(()->app.talk.getText().toString().contains("%"),"level missing from meter button");
+        runOnMainSync(()->{
+            app.release();
+            check(app.surface.getHeight()==videoHeight,"video moved on mute");
+        });
         runOnMainSync(()->app.bars(true,false));
         awaitUi(()->app.bottom.isShown() && (app.bottom.getRight()<app.talk.getLeft()
             || app.bottom.getBottom()<app.talk.getTop()),"toolbar covers talk");
@@ -226,6 +240,12 @@ public final class LoginInstrument extends Instrumentation {
         awaitUi(()->app.offline!=null && app.reconnectButton.isShown(),"missing reconnect");
         check(!app.liveMic && app.heldPress==0,"no mic left open");
         check(!secure(),"pause keeps desktop preference");
+        runOnMainSync(()->app.connectionIssue.performClick());
+        awaitUi(()->app.guideWindow!=null && app.guideWindow.isShowing() &&
+            app.guideWindow.getWindow().getDecorView().findViewWithTag("guide:offline")!=null,
+            "connection error did not open offline help");
+        runOnMainSync(()->app.guideWindow.dismiss());
+        awaitUi(()->app.guideWindow==null && app.offline!=null && app.surface==original,"help lost paused desktop");
         check(app.wide() && app.link==null && app.heldPress==0 && !app.controlling
             && app.surface==original && original.isShown() && !app.landing.isShown(),"player lost on interruption");
         runOnMainSync(()->app.reconnectButton.performClick());
@@ -281,6 +301,16 @@ public final class LoginInstrument extends Instrumentation {
                     runOnMainSync(()->Language.select(app,language));
                     String label=language.equals("en")?"Scan QR Code":"扫描配对码";
                     check(label.equals(Language.tr("扫描配对码")),"native locale");
+                    check("pair".equals(Language.guideTopic(Language.tr("无效的配对链接"),null)),"pair lookup");
+                    check("sound".equals(Language.guideTopic(Language.tr("语音已暂停，请检查连接和麦克风权限。"),null)),"mic lookup");
+                    runOnMainSync(()->{
+                        app.confirmHost("invalid");
+                        app.help.performClick();
+                    });
+                    awaitUi(()->app.guideWindow!=null && app.guideWindow.getWindow().getDecorView()
+                        .findViewWithTag("guide:pair")!=null,"pairing guide not focused");
+                    runOnMainSync(()->app.guideWindow.dismiss());
+                    awaitUi(()->app.guideWindow==null,"guide did not dismiss");
                     verify();
                 }
             } finally {runOnMainSync(()->Language.select(app,initial));}

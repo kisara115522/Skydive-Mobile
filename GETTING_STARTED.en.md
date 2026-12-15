@@ -12,8 +12,8 @@ Finish steps 1–3 to see your Mac on Android. Continue through steps 4–5 to t
 
 | Platform | What to do |
 | --- | --- |
-| [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Mac-arm64.pkg) | On an Apple silicon Mac running macOS 14 or later, open the package. Keep **Skydive Mobile Mic** selected for voice. To view the desktop or test audio only, choose **Customize** and deselect the microphone. |
-| [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Android.apk) | On Android 10 or later, open the APK and tap **Install**. If prompted, enable **Allow from this source** for the browser or file manager you used, then return to the installer. You can turn it off again afterward. [Android installation help](https://support.google.com/android/answer/9457058?hl=en) |
+| [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.5/Skydive-Mobile-0.4.5-Mac-arm64.pkg) | On an Apple silicon Mac running macOS 14 or later, open the package. Keep **Skydive Mobile Mic** selected for voice. To view the desktop or test audio only, choose **Customize** and deselect the microphone. |
+| [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.5/Skydive-Mobile-0.4.5-Android.apk) | On Android 10 or later, open the APK and tap **Install**. If prompted, enable **Allow from this source** for the browser or file manager you used, then return to the installer. You can turn it off again afterward. [Android installation help](https://support.google.com/android/answer/9457058?hl=en) |
 | iOS | **Coming soon** |
 
 The Mac app is ad hoc signed and has not been notarized by Apple. [Verify the package](RELEASE_NOTES.en.md#verify-your-download) before opening it. If macOS asks you to verify the developer, review [Apple's guidance](https://support.apple.com/en-us/102445). For a package you trust, open **System Settings → Privacy & Security** and select **Open Anyway**.
@@ -84,7 +84,7 @@ Each code works once and expires after five minutes. For a fresh one, select **A
 
 ### 4. Test the microphone and switch the Mac input
 
-1. Hold your phone upright. Tap **Test Mic** at the bottom right and grant microphone access. Hold the button again and speak. The level should rise as you talk.
+1. Hold your phone upright. Tap **Test Mic** at the bottom center and grant microphone access. Hold the button again and speak. The level should rise as you talk.
 2. On the Mac, step 4 of the setup guide lets you stop the host and restart it with the phone microphone. On the **Host** tab, select **Stop Host**, choose **Phone Mic** in the middle of the audio row, then select **Start Host**.
 3. Click **Use Phone as Mac Input** below the audio choices. Open **System Settings → Sound**. Set **Input** to **Skydive Mobile Mic** and keep your usual speakers or headphones for **Output**.
 4. On Android, tap **Reconnect** if the player is paused or **Connect Mac** from home. The talk button now reads **Hold to Talk**.
@@ -93,7 +93,7 @@ Each code works once and expires after five minutes. For a fresh one, select **A
 
 ### 5. Start a conversation
 
-**Voice modes.** With Phone Mic selected, use the waveform button to switch modes. Hold the bottom button to speak and release to mute, or choose live voice and tap the mic to start. Tap again to mute. Switching modes, losing the connection or leaving the app stops audio. Each connection starts muted.
+**Voice modes.** Choose **Phone Mic** on your Mac. On Android, tap the waveform to switch between Push to Talk and Live Mic. Hold to speak and release to mute, or tap **Start mic** for continuous audio. Tap the red button to mute. The microphone stays below the desktop. Each connection starts muted.
 
 1. Sign in to [ChatGPT for Mac](https://chatgpt.com/download/) and open [Skydive](https://learn.chatgpt.com/docs/features/skydive) next to your profile. When prompted, allow ChatGPT to see the screen, control the Mac and use the microphone. Confirm that Skydive uses **Skydive Mobile Mic**.
 2. In step 5 of the Skydive Mobile setup guide, click **Accessibility** on the left. Under **System Settings → Privacy & Security → Accessibility**, enable **Skydive Mobile**. Back in the guide, turn on **Allow paired phones to send Skydive shortcuts**. The same option is the third switch in the **Settings** tab.
@@ -106,7 +106,7 @@ Each code works once and expires after five minutes. For a fresh one, select **A
   <img src="assets/en/access.png" width="365" alt="Mac settings with separate switches for voice shortcuts and desktop clicks">
 </p>
 
-<p align="center"><img src="assets/en/mode.png" width="720" alt="Live voice is selected. Tap Start Live Mic to begin."></p>
+<p align="center"><img src="assets/en/mode.png" width="720" alt="Live Mic is selected. Tap Start mic to begin."></p>
 
 ## Zoom and click on the desktop
 
@@ -142,6 +142,13 @@ The first time you connect, the home screen stays visible until the desktop is r
 Switching to another app stops the stream. Returning from a live session prompts a reconnection attempt. Returning from the connection-lost screen takes you home. A Mac lock or revoked pairing clears the picture. Sign in after a lock, or pair again after revocation.
 
 ## Troubleshooting
+
+**Help at the point of failure.** Select **View setup guide** on an error to open the matching instructions and screenshot. Close the guide to return to the app. After a network interruption, **Reconnect** remains available on the paused desktop.
+
+<p align="center">
+  <img src="assets/en/offline.png" width="48%" alt="Connection lost with View setup guide and Reconnect">
+  <img src="assets/en/guide.png" width="48%" alt="The setup guide opens with the connection recovery instructions">
+</p>
 
 | What you see | What to try |
 | --- | --- |
@@ -215,28 +222,28 @@ If the host is offline, select Start Host. For a busy port, stop any duplicate S
 </details>
 
 <details>
-<summary>Camera, photo picker and clipboard</summary>
+<summary>Invalid code or scan failed</summary>
 
 The camera reads the code on your Mac. The photo picker needs just one complete QR image. For paste, use Copy Pairing Link on your Mac. The full link includes a one-time credential. Send it privately to your own phone. A code works once for five minutes. If it expires or your address, certificate or connection method changes, select Add Phone again.
 
 </details>
 
 <details>
-<summary>Microphone · When does audio start?</summary>
+<summary>Microphone access and voice modes</summary>
 
 Microphone access enables level testing and speech. Meter sends audio to the Mac for a level check. For conversations, set input to Skydive Mobile Mic and keep your speakers or headphones as output. Release to mute in push-to-talk mode. In live mode, tap to start and tap again to mute. A disconnect or backgrounding stops audio. Start it manually after reconnecting.
 
 </details>
 
 <details>
-<summary>Mac input is missing</summary>
+<summary>Virtual microphone unavailable</summary>
 
 Check that Skydive Mobile Mic was selected in the PKG. Run the installer again and select it under Customize if needed. Use Check Again in step 4 on the Mac. If it is still missing, end listening, stop the host and select Refresh Audio Service. Sound pauses briefly. Check for the new input under Sound.
 
 </details>
 
 <details>
-<summary>Accessibility · Shortcuts and mouse</summary>
+<summary>Voice shortcuts and mouse permissions</summary>
 
 Allows Skydive Mobile to send shortcuts and mouse events to the Mac. Skip this for viewing only. Enable Skydive Mobile in System Settings → Privacy & Security → Accessibility. Select Check Again and enable only the shortcuts or mouse controls you want in host Settings. If nothing happens, unlock the Mac, update both apps and verify the shared display.
 
@@ -250,9 +257,16 @@ Sign in to ChatGPT for Mac and open Skydive. Grant ChatGPT screen recording for 
 </details>
 
 <details>
-<summary>Dragging or reading fine text</summary>
+<summary>Virtual mouse not responding</summary>
 
-Update both apps. Enable Accessibility and mouse control on the Mac. Mute the mic, tap Control, slide to position the pointer, then press and hold before dragging. Exit Control to double-tap for zoom. For fine text, stop the host and set Video width to 2560 or 3024. Restart it. If decoding fails, try 1280.
+Update both apps and enable Accessibility and mouse control on the Mac. Mute the microphone, select Control, then slide to position the pointer. Press and hold before dragging. Exit Control to double-tap for zoom.
+
+</details>
+
+<details>
+<summary>Display unavailable or video decoding failed</summary>
+
+Confirm the selected display is connected and awake. Stop the Mac host, select the display again and set Settings → Video width to 1280. Start the host and select Reconnect on your phone. Increase the width once playback is stable.
 
 </details>
 
@@ -273,7 +287,7 @@ Screen Sharing lets you sign in remotely using your Mac account. Pair in Tailsca
 <details>
 <summary>Mac locks again or asks for another sign-in method</summary>
 
-Choose the user running Skydive and the current desktop. Keep the app in front while viewing. Leaving it or disconnecting ends the built-in sign-in session and can lock the Mac again. If another authentication method is required, use a trusted external viewer and return to Check & Reconnect. Disconnect that viewer separately when finished.
+Check your Mac account’s Screen Sharing access, choose the current desktop and keep the app in the foreground. For viewer loading errors, update Android System WebView or iOS. If the Mac requires another sign-in method, use a trusted external viewer, then select Check & Reconnect. Disconnecting or leaving the app may lock the Mac again.
 
 </details>
 

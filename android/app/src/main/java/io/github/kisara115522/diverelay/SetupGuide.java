@@ -69,10 +69,21 @@ final class SetupGuide {
         dialog.setContentView(root);
     }
 
-    void open(){
+    private String target;
+    void open(String topic){
+        target=topic;
+        int start=0;
+        for(int i=0;i<pages.length() && target!=null;i++){
+            var tips=pages.optJSONObject(i).optJSONArray("help");
+            if(tips!=null)for(int n=0;n<tips.length();n++){
+                if(target.equals(tips.optJSONObject(n).optString("open")))start=i;
+            }
+        }
+        dialog.setOnDismissListener(ignored->{app.guideWindow=null;});
+        app.guideWindow=dialog;
         dialog.show();
         dialog.getWindow().setLayout(MATCH,MATCH);
-        showPage(0);
+        showPage(start);
     }
 
     void showPage(int number){
@@ -85,6 +96,27 @@ final class SetupGuide {
         next.setText(number==pages.length()-1?tr("完成"):tr("下一步"));
         content.removeAllViews();
         content.addView(app.text(page.optString("title"),23,WHITE,true),app.lp(MATCH,WRAP,0));
+        var topics=page.optJSONArray("help");
+        String focus=target;
+        target=null;
+        if(focus!=null && topics!=null)for(int i=0;i<topics.length();i++){
+            var topic=topics.optJSONObject(i);
+            if(!focus.equals(topic.optString("open")))continue;
+            var title=app.text(topic.optString("title"),18,MINT,true);
+            title.setTag("guide:"+focus);
+            content.addView(title,app.lp(MATCH,WRAP,16));
+            var solution=app.text(topic.optString("body"),16,WHITE,false);
+            solution.setLineSpacing(app.dp(4),1);
+            content.addView(solution,app.lp(MATCH,WRAP,10));
+            String shot=switch(focus){
+                case "direct" -> "direct";
+                case "firewall" -> "firewall";
+                case "tailscale","dns" -> "tailscale";
+                case "screen" -> "step-0";
+                default -> page.optString("image");
+            };
+            addScreenshot(shot,topic.optString("title"));
+        }
         String body=page.optString("body");
         if(page.has("android"))body+="\n\n"+page.optString("android");
         var copy=app.text(body,15,WHITE,false);
@@ -93,6 +125,7 @@ final class SetupGuide {
         var actions=page.optJSONArray("actions");
         for(int n=0;n<actions.length();n++){
             String key=actions.optString(n);
+            if((app.live || app.offline!=null || app.desktop!=null) && (key.equals("scan") || key.equals("photo")))continue;
             String title=switch(key){
                 case "scan" -> tr("扫描配对码");
                 case "photo" -> tr("从相册识别");
@@ -105,11 +138,11 @@ final class SetupGuide {
             };
             if(title!=null)content.addView(app.button(title,false,v->action(key)),app.lp(MATCH,WRAP,10));
         }
-        var topics=page.optJSONArray("help");
-        if(topics!=null && topics.length()>0){
+        if(topics!=null && topics.length()>(focus==null?0:1)){
             content.addView(app.text(tr("权限与常见问题"),17,WHITE,true),app.lp(MATCH,WRAP,20));
             for(int i=0;i<topics.length();i++){
                 var topic=topics.optJSONObject(i);
+                if(topic.optString("open").equals(focus))continue;
                 String label=topic.optString("title");
                 var details=app.text(topic.optString("body"),15,WHITE,false);
                 details.setLineSpacing(app.dp(4),1);
@@ -126,9 +159,9 @@ final class SetupGuide {
                 content.addView(details,app.lp(MATCH,WRAP,10));
             }
         }
-        addScreenshot(page.optString("image"),page.optString("title"));
+        if(focus==null)addScreenshot(page.optString("image"),page.optString("title"));
         var more=page.optJSONArray("examples");
-        if(more!=null)for(int i=0;i<more.length();i++) {
+        if(focus==null && more!=null)for(int i=0;i<more.length();i++) {
             String key=more.optString(i);
             String name=key.equals("tailscale")?"Tailscale":tr("IP 直连");
             content.addView(app.text(name,17,WHITE,true),app.lp(MATCH,WRAP,22));
@@ -144,7 +177,9 @@ final class SetupGuide {
         try(var file=app.getAssets().open((Language.english()?"guide/en/":"guide/")+fileName+".png")){
             image.setImageBitmap(BitmapFactory.decodeStream(file));
             content.addView(image,app.lp(MATCH,WRAP,16));
-        }catch(IOException e){app.toast(tr("截图加载失败，请按上方文字继续"));}
+        }catch(IOException e){
+            content.addView(app.button(tr("在线图文教程"),false,v->app.onlineGuide()),app.lp(MATCH,WRAP,10));
+        }
     }
 
     private void action(String key){

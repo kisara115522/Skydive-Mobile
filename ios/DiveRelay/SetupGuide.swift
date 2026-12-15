@@ -24,7 +24,25 @@ struct GuideStep: Decodable {
 struct SetupGuide: View {
     let pages: [GuideStep]
     let pick: (String) -> Void
-    @State private var index=0
+    private let target:String?
+    private let allowPairing:Bool
+    @State private var index:Int
+    init(pages:[GuideStep],target:String?=nil,allowPairing:Bool=true,pick:@escaping (String)->Void) {
+        self.pages=pages
+        self.pick=pick
+        self.target=target
+        self.allowPairing=allowPairing
+        _index=State(initialValue:pages.firstIndex {step in step.help.contains {$0.open==target}} ?? 0)
+    }
+    private var focused:GuideStep.Topic? {step.help.first {$0.open==target}}
+    private var screenshot:String {
+        switch target {
+        case "direct":return "direct"
+        case "firewall":return "firewall"
+        case "dns","tailscale":return "tailscale"
+        default:return step.image
+        }
+    }
     @Environment(\.dismiss) private var dismiss
     private let mint=Color(red:0.51,green:0.95,blue:0.78)
     private let links=[
@@ -51,6 +69,15 @@ struct SetupGuide: View {
             ScrollView {
                 VStack(alignment:.leading,spacing:16) {
                     Text(step.title).font(.title2.bold())
+                    if let topic=focused {
+                        Text(topic.title).font(.headline).foregroundStyle(mint)
+                        Text(topic.body).font(.body).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
+                        if let shot=step.screenshot(screenshot) {
+                            Image(uiImage:shot).resizable().scaledToFit()
+                                .clipShape(RoundedRectangle(cornerRadius:14)).accessibilityLabel(topic.title)
+                        }
+                        Divider()
+                    }
                     Text([step.body,step.ios].compactMap{$0}.joined(separator:"\n\n"))
                         .font(.body).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
                     ForEach(step.actions,id:\.self) { action in
@@ -60,24 +87,26 @@ struct SetupGuide: View {
                             Button(tr("打开本机设置")){
                                 UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
                             }
-                        } else if action=="scan" || action=="photo" {
+                        } else if allowPairing && (action=="scan" || action=="photo") {
                             Button(action=="scan" ? tr("扫码配对"):tr("从相册识别")) {pick(action)}
                         }
                     }.buttonStyle(.bordered).controlSize(.large)
-                    Text(tr("权限与常见问题")).font(.headline)
-                    ForEach(step.help,id:\.open) {topic in
+                    if step.help.contains(where:{$0.open != target}) {
+                        Text(tr("权限与常见问题")).font(.headline)
+                    }
+                    ForEach(step.help.filter {$0.open != target},id:\.open) {topic in
                         DisclosureGroup(topic.title) {
                             Text(topic.body).font(.callout).lineSpacing(3)
                                 .fixedSize(horizontal:false,vertical:true).padding(.vertical,6)
                         }.padding(12).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:12))
                     }
-                    if let picture=step.picture {
+                    if focused==nil,let picture=step.picture {
                         Image(uiImage:picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
                             .accessibilityLabel(tr("操作截图 · ")+step.title)
                     }
-                    ForEach(step.examples ?? [],id:\.self) { key in
+                    ForEach(focused==nil ? (step.examples ?? []):[],id:\.self) { key in
                         if let shot=step.screenshot(key) {
-                            Text(key=="tailscale" ? "Tailscale":"Headscale").font(.headline)
+                            Text(key=="tailscale" ? "Tailscale":tr("IP 直连")).font(.headline)
                             Image(uiImage:shot).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
                         }
                     }
