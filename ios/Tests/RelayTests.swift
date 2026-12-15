@@ -451,6 +451,51 @@ final class RelayTests: XCTestCase {
     }
 
     @MainActor
+    func testInterruptedPlaybackWaitsInLandscapeForManualResume() async throws {
+        let fixture = try await fixtureLink()
+        let pair = try XCTUnwrap(Pairing(fixture.origin + "/#" + String(repeating: "R", count: 32)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let controller = try XCTUnwrap(scene.windows.first?.rootViewController as? RelayController)
+        let original = controller.store
+        controller.store = DeviceStore(account: UUID().uuidString)
+        defer {
+            controller.disconnect("done")
+            try? controller.store.forget()
+            controller.store = original
+        }
+        let root = try XCTUnwrap(controller.view)
+        func collect(_ v:UIView) -> [UIView] { [v] + v.subviews.flatMap(collect) }
+        let views = collect(root)
+        let buttons = views.compactMap { $0 as? UIButton }
+        let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
+        let first = try XCTUnwrap(views.compactMap { $0 as? VideoSurface }.first)
+        let stage = try XCTUnwrap(first.superview)
+        let reconnect = try XCTUnwrap(buttons.first { $0.configuration?.title == "重新连接" })
+        let shade = try XCTUnwrap(reconnect.superview?.superview)
+        let rotate = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "切换横竖屏" })
+        controller.connect(pair)
+        for _ in 0..<50 where !home.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertTrue(home.isHidden)
+        rotate.sendActions(for:.touchUpInside)
+        root.layoutIfNeeded()
+        let size = stage.bounds.size
+        XCTAssertGreaterThan(size.width,size.height)
+        for _ in 0..<60 where shade.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertFalse(shade.isHidden)
+        XCTAssertTrue(first.superview === stage && home.isHidden)
+        XCTAssertTrue(controller.supportedInterfaceOrientations.contains(.landscapeRight))
+        try await Task.sleep(for:.milliseconds(1250))
+        XCTAssertTrue(reconnect.isEnabled && !shade.isHidden && home.isHidden)
+        reconnect.sendActions(for:.touchUpInside)
+        XCTAssertFalse(reconnect.isEnabled)
+        XCTAssertTrue(first.superview === stage)
+        for _ in 0..<65 where !shade.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertTrue(shade.isHidden && home.isHidden)
+        XCTAssertNil(first.superview)
+        XCTAssertEqual(stage.bounds.size,size)
+    }
+
+    @MainActor
     func testPlayerControls() async throws {
         let pairing = try await fixtureLink()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)

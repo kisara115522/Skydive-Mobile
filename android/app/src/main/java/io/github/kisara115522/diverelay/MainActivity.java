@@ -25,6 +25,8 @@ public final class MainActivity extends Activity {
     TextView connectButton;
     boolean connecting,homeKnown,homeLocked;
     SurfaceView surface;
+    FrameLayout offline;
+    TextView reconnectButton,returnHome,connectionIssue;
     TextView help,status,details,talk,rotate,modeText,operate;
     boolean controlling;
     Link link;
@@ -126,7 +128,8 @@ public final class MainActivity extends Activity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         immersive(false);
         boolean known=!Pairing.saved(this).isEmpty();
-        boolean reuse=connecting && homeKnown==known && !homeLocked && !lockNotice;
+        boolean reuse=offline==null && connecting && homeKnown==known && !homeLocked && !lockNotice;
+        offline=null;
         connecting=false;
         if(surface!=null){root.removeView(surface);surface=null;}
         root.setOnTouchListener(null);
@@ -389,15 +392,27 @@ public final class MainActivity extends Activity {
         if(raw!=null && raw.isBlank()){help.setText("请先粘贴 Mac 生成的配对链接");return;}
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         final Pairing pair;
-        try{pair=new Pairing(this,raw);}catch(RuntimeException e){help.setText("无效的配对链接");return;}
+        try{pair=new Pairing(this,raw);}catch(RuntimeException e){
+            if(offline!=null)leavePlayer("请重新配对这台 Mac");else help.setText("无效的配对链接");
+            return;
+        }
         ui.removeCallbacks(retry);
         if(raw!=null)checkOnce=false;
         wantsConnection=raw==null && !checkOnce;
         connecting=true;
-        setConnecting(true);
         int generation=++screenId;
+        if(offline!=null){
+            reconnectButton.setEnabled(false);
+            reconnectButton.setText("正在重连…");
+            connectionIssue.setText("正在等待 Mac 画面");
+            try {link=new Link(pair,surface.getHolder().getSurface(),new Listener(generation));}
+            catch(RuntimeException e){showOffline("请确认主机在线后重试");}
+            return;
+        }
+        setConnecting(true);
         // Decode behind the opaque home screen. Keep it mounted across retries.
         surface=new SurfaceView(this);
+        SurfaceView target=surface;
         root.addView(surface,0,new FrameLayout.LayoutParams(MATCH,MATCH,Gravity.CENTER));
         surface.getHolder().addCallback(new SurfaceHolder.Callback(){
             public void surfaceCreated(SurfaceHolder holder){
@@ -407,7 +422,7 @@ public final class MainActivity extends Activity {
             }
             public void surfaceChanged(SurfaceHolder h,int fmt,int w,int hgt){}
             public void surfaceDestroyed(SurfaceHolder h){
-                if(screenId==generation && link!=null)link.fail("已暂停，返回后会自动重连。");
+                if(surface==target && link!=null)link.fail("已暂停，返回后会自动重连。");
             }
         });
     }
@@ -415,9 +430,14 @@ public final class MainActivity extends Activity {
     void showPlayer(){
         connecting=false;
         live=true;
-        root.removeView(landing);
+        if(offline!=null){
+            root.removeView(offline);
+            offline=null;
+        }else{
+            root.removeView(landing);
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        }
         root.setBackgroundColor(Color.BLACK);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         immersive(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         top=box(false);
@@ -536,7 +556,10 @@ public final class MainActivity extends Activity {
                 desktop.showAgain("高清连接未就绪，请检查网络后再试。");
                 return;
             }
+            boolean interrupted=(live || offline!=null) && wantsConnection && foreground && !rejected
+                && !Pairing.saved(MainActivity.this).isEmpty();
             if(desktop!=null){cancelRetry();endLogin();}
+            if(interrupted){showOffline(reason);return;}
             showHome(reason);
             scheduleRetry();
         });}
@@ -566,6 +589,47 @@ public final class MainActivity extends Activity {
                 talk.setText(!enabled?"仅观看":heldPress!=0?"松开停止":mode.equals("meter")?"按住测音":"按住说话");
             });
         }
+    }
+    // Keep the secure video surface mounted, with no gestures, mic or controls
+    // until an explicit reconnect has decoded its own first frame.
+    void showOffline(String reason){
+        ++screenId;
+        cancelRetry();
+        live=connecting=controlling=false;
+        heldPress=0;
+        audio="off";
+        ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if(offline==null){
+            root.setOnTouchListener(null);
+            for(View v:new View[]{top,bottom,operate,talk})root.removeView(v);
+            offline=new FrameLayout(this);
+            offline.setBackgroundColor(0x85000000);
+            offline.setClickable(true);
+            var card=box(true);
+            card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setBackground(bg(0xf5131b1e,20));
+            card.setPadding(dp(18),dp(20),dp(18),dp(12));
+            card.addView(text("连接已断开",20,WHITE,true));
+            connectionIssue=text("",13,DIM,false);
+            connectionIssue.setGravity(Gravity.CENTER);
+            card.addView(connectionIssue,lp(MATCH,WRAP,10));
+            reconnectButton=button("重新连接",true,v->{if(!connecting && offline!=null)connect(null);});
+            returnHome=button("返回首页",false,v->leavePlayer("已返回首页"));
+            card.addView(reconnectButton,lp(MATCH,WRAP,18));
+            card.addView(returnHome,lp(MATCH,WRAP,8));
+            offline.addView(card,new FrameLayout.LayoutParams(Math.min(dp(320),
+                Math.min(root.getWidth(),root.getHeight())-dp(24)),WRAP,Gravity.CENTER));
+            root.addView(offline,MATCH,MATCH);
+        }
+        connectionIssue.setText(reason);
+        reconnectButton.setEnabled(true);
+        reconnectButton.setText("重新连接");
+    }
+    void leavePlayer(String reason){
+        cancelRetry();endLogin();
+        if(link!=null){link.fail(reason);link=null;}
+        showHome(reason);
     }
     void release() {
         if (link!=null) link.release();
@@ -668,6 +732,7 @@ public final class MainActivity extends Activity {
         else ui.postDelayed(finalView,115);
     }
     void gestures(){
+        int generation=screenId;
         var zoom=new ScaleGestureDetector(this,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d) {
                 double dz=Math.max(1,Math.min(4,z*d.getScaleFactor()));
@@ -681,7 +746,7 @@ public final class MainActivity extends Activity {
         var g=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
             public boolean onSingleTapConfirmed(MotionEvent e){
-                if(!live || heldPress!=0)return true;
+                if(!live || generation!=screenId || heldPress!=0)return true;
                 double px=(e.getX()-surface.getLeft())/surface.getWidth();
                 double py=(e.getY()-surface.getTop())/surface.getHeight();
                 if(controlling && px>=0 && px<=1 && py>=0 && py<=1){
@@ -724,10 +789,11 @@ public final class MainActivity extends Activity {
     @Override protected void onStop(){
         foreground=false;loginReturn.background();ui.removeCallbacks(retry);
         if(desktop!=null){cancelRetry();endLogin();}
-        if (link!=null)link.fail("已暂停，返回后会自动重连。");
+        if(offline!=null)leavePlayer("已暂停连接");
+        else if (link!=null)link.fail("已暂停，返回后会自动重连。");
         else if(connecting)showHome("已暂停连接");
         super.onStop();
     }
     @Override protected void onDestroy(){endLogin();screenId++;disconnect("已断开");super.onDestroy();}
-    @Override public void onBackPressed(){if(live)disconnect("已断开");else if(connecting)cancelConnect();else super.onBackPressed();}
+    @Override public void onBackPressed(){if(offline!=null)leavePlayer("已返回首页");else if(live)disconnect("已断开");else if(connecting)cancelConnect();else super.onBackPressed();}
 }

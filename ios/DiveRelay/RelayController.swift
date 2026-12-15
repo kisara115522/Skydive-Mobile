@@ -101,6 +101,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var hasSavedHost = false
     private let scan = button("扫描配对码", "qrcode.viewfinder", filled: true)
     private var surface = VideoSurface()
+    private var frozen: VideoSurface?
+    private let offline = UIView()
+    private let retryButton = button("重新连接", "arrow.clockwise", filled: true)
+    private let retryReason = label("", 14, .lightGray)
     private let stage = UIView()
     private let head = UIStackView()
     private let tools = UIStackView()
@@ -140,7 +144,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var firstFrameTimeout: DispatchWorkItem?
 
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
-        framesReceived || desktop != nil ? .allButUpsideDown : .portrait
+        framesReceived || frozen != nil || desktop != nil ? .allButUpsideDown : .portrait
     }
     private func updateOrientation() {
         setNeedsUpdateOfSupportedInterfaceOrientations()
@@ -149,7 +153,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
     }
 
-    override var prefersStatusBarHidden: Bool { framesReceived }
+    override var prefersStatusBarHidden: Bool { framesReceived || frozen != nil }
     override var prefersHomeIndicatorAutoHidden: Bool { framesReceived && hiddenHUD }
 
     override func viewDidLoad() {
@@ -472,6 +476,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         surface.display.videoGravity = .resizeAspect
         stage.backgroundColor = .black
         for v in [surface, head, tools, talk, meter, tip, operate, notice] as [UIView] { stage.addSubview(v) }
+        buildOffline()
         notice.isHidden = true
         notice.accessibilityIdentifier = "skydive.result"
         notice.textAlignment = .center
@@ -533,6 +538,35 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         tip.textAlignment = .center
         tip.numberOfLines = 2
         enableGestures()
+    }
+
+    private func buildOffline() {
+        offline.backgroundColor = UIColor.black.withAlphaComponent(0.52)
+        offline.isHidden = true
+        stage.addSubview(offline)
+        let title = label("连接已断开", 20, .white, .bold)
+        title.textAlignment = .center
+        retryReason.textAlignment = .center
+        retryReason.numberOfLines = 3
+        let homeButton = button("返回首页", "house")
+        let card = UIStackView(arrangedSubviews: [title, retryReason, retryButton, homeButton])
+        card.axis = .vertical
+        card.spacing = 12
+        card.backgroundColor = panel
+        card.layer.cornerRadius = 20
+        card.isLayoutMarginsRelativeArrangement = true
+        card.layoutMargins = UIEdgeInsets(top: 20, left: 18, bottom: 16, right: 18)
+        card.translatesAutoresizingMaskIntoConstraints = false
+        offline.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.widthAnchor.constraint(equalToConstant: 300),
+            card.centerXAnchor.constraint(equalTo: offline.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: offline.centerYAnchor),
+            retryButton.heightAnchor.constraint(equalToConstant: 48),
+            homeButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        retryButton.addAction(UIAction { [weak self] _ in self?.reconnect(manual: true) }, for: .touchUpInside)
+        homeButton.addAction(UIAction { [weak self] _ in self?.disconnect("已返回首页") }, for: .touchUpInside)
     }
 
     private func attachMenu(to connection: Relay) {
@@ -621,6 +655,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         stage.center = CGPoint(x: canvas.width/2, y: canvas.height/2)
         stage.transform = turning ? CGAffineTransform(rotationAngle: .pi/2) : .identity
         surface.frame = stage.bounds
+        frozen?.frame = stage.bounds
+        offline.frame = stage.bounds
         let edge = max(16, turning ? max(insets.top,insets.bottom) : max(insets.left,insets.right))
         let top = max(12, turning ? insets.left : insets.top)
         let bottom = h - max(16, turning ? insets.right : insets.bottom)
@@ -760,6 +796,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         allowReconnect = pairing.secret == nil && !once
         saveFailed = false
         let connection = Relay(surface.display.sampleBufferRenderer)
+        if frozen != nil {
+            retryButton.isEnabled = false
+            retryReason.text = "正在等待 Mac 画面…"
+        }
         connection.ready = { [weak self, weak connection] device, fresh in
             guard let self, let connection, self.relay === connection else { return }
             do {
@@ -778,6 +818,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                 if #available(iOS 17.4, *), !self.surface.display.isReadyForDisplay { return }
                 self.firstFrameTimeout?.cancel()
                 self.firstFrameTimeout = nil
+                self.removeFrozen()
                 self.home.isHidden = true
                 UIApplication.shared.isIdleTimerDisabled = true
             }
@@ -808,8 +849,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                 }
                 self.refreshHost()
             } else if self.allowReconnect && connection.retryable {
-                self.clearPlayer(reason)
-                self.retry(reason)
+                self.interruptedPlayback(reason)
             } else {
                 self.disconnect(reason)
             }
@@ -831,8 +871,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                 guard let self, let connection, self.relay === connection, !self.framesReceived else { return }
                 let message = "未收到画面，请检查 Mac 录屏权限和网络。"
                 if self.allowReconnect {
-                    self.clearPlayer(message)
-                    self.retry(message)
+                    self.interruptedPlayback(message)
                 } else { self.disconnect(message) }
             }
             firstFrameTimeout = timeout
@@ -941,7 +980,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         cancelImage()
         retryTicket?.cancel()
         retryTicket = nil
-        if relay != nil { clearPlayer("已停止串流，回到前台后尝试恢复画面。") }
+        if frozen != nil { disconnect("已暂停连接。") }
+        else if relay != nil { clearPlayer("已停止串流，回到前台后尝试恢复画面。") }
     }
 
     func resume() {
@@ -949,6 +989,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         privacy.isHidden = true
         micGranted = AVAudioApplication.shared.recordPermission == .granted
         checkAfterLogin()
+        if frozen != nil { return }
         if relay != nil {
             updateTalk()
         } else if allowReconnect && retryTicket == nil {
@@ -970,12 +1011,64 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         refreshHost()
     }
 
+    private func interruptedPlayback(_ reason: String) {
+        guard !inactive, framesReceived || frozen != nil else {
+            clearPlayer(reason)
+            retry(reason)
+            return
+        }
+        stopSpeaking()
+        closeDesktop()
+        relay?.close()
+        relay = nil
+        allowReconnect = false
+        firstFrameTimeout?.cancel()
+        hideWork?.cancel()
+        cropWork?.cancel()
+        noticeWork?.cancel()
+        clickAllowed = false
+        setControl(false)
+        awaitingMac = false
+        skydive.menu = nil
+        skydive.isHidden = true
+        framesReceived = false
+        mode = .off
+        crop = .full
+        magnify.configuration?.title = "2×"
+        for item in [head, tools, tip, talk, operate, notice, meter] as [UIView] { item.isHidden = true }
+        if frozen == nil {
+            frozen = surface
+        } else {
+            surface.display.sampleBufferRenderer.flush(removingDisplayedImage: true)
+            surface.removeFromSuperview()
+        }
+        // Decode the next attempt below the last frame. Never copy the desktop to disk.
+        surface = VideoSurface()
+        surface.display.videoGravity = .resizeAspect
+        stage.insertSubview(surface, at: 0)
+        enableGestures()
+        offline.isHidden = false
+        retryButton.isEnabled = true
+        retryReason.text = reason
+        UIApplication.shared.isIdleTimerDisabled = false
+        view.setNeedsLayout()
+    }
+
+    private func removeFrozen() {
+        frozen?.display.sampleBufferRenderer.flush(removingDisplayedImage: true)
+        frozen?.removeFromSuperview()
+        frozen = nil
+        offline.isHidden = true
+    }
+
     private func clearPlayer(_ reason: String) {
         info.text = reason
-        guard let connection = relay else { return }
+        guard relay != nil || frozen != nil else { return }
+        removeFrozen()
         stopSpeaking()
+        let connection = relay
         relay = nil
-        connection.close()
+        connection?.close()
         cropWork?.cancel()
         hideWork?.cancel()
         firstFrameTimeout?.cancel()

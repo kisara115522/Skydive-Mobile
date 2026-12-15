@@ -75,7 +75,7 @@ class TestAuth(Auth):
     scenario = "x"
 
     def allowed(self, hello, pub):
-        for mode in ("L", "D", "C", "A"):
+        for mode in ("L", "D", "C", "A", "R"):
             if hello.get("token") == mode * 32:
                 self.token = mode * 32
                 self.scenario = mode
@@ -115,10 +115,13 @@ async def socket(request):
     auth.commit(*accepted)
     print("verified", accepted[1], flush=True)
     await ws.send_json({"type": "ready"})
-    if auth.scenario != "x":
+    if auth.scenario not in ("x","R"):
         await simulate_lock(ws, auth.scenario)
         return ws
     session = TestSession(Synthetic(), Voice("meter"), ws)
+    if auth.scenario == "R":
+        # Interrupt only initial enrollment. A manual resume uses normal playback.
+        asyncio.get_running_loop().call_later(1.6,session.end)
     try:
         await session.stream()
     except ConnectionResetError:

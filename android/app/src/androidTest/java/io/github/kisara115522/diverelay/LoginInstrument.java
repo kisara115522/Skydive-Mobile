@@ -162,6 +162,20 @@ public final class LoginInstrument extends Instrumentation {
             || app.bottom.getBottom()<app.talk.getTop()),"toolbar covers talk");
         runOnMainSync(()->app.bars(false,false));
         awaitUi(()->app.talk.isShown() && !app.chrome,"talk hidden with HUD");
+        var original=app.surface;
+        runOnMainSync(()->app.link.fail("网络超时"));
+        awaitUi(()->app.offline!=null && app.reconnectButton.isShown(),"missing reconnect");
+        check(app.wide() && app.link==null && app.heldPress==0 && !app.controlling
+            && app.surface==original && original.isShown() && !app.landing.isShown(),"player lost on interruption");
+        runOnMainSync(()->app.reconnectButton.performClick());
+        awaitUi(()->app.offline==null && app.live && app.talk.isEnabled(),"in-place resume");
+        check(app.wide() && app.surface==original && app.floating,"landscape lost after retry");
+        runOnMainSync(()->app.link.fail("网络超时"));
+        awaitUi(()->app.offline!=null && app.returnHome.isShown(),"second interruption");
+        runOnMainSync(()->app.returnHome.performClick());
+        awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"exit frozen player");
+        runOnMainSync(()->app.connect(null));
+        awaitUi(()->app.live,"resume from home");
         runOnMainSync(()->app.disconnect("test"));
         awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"portrait after disconnect");
         runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
@@ -175,7 +189,7 @@ public final class LoginInstrument extends Instrumentation {
             app=(MainActivity)startActivitySync(start);
             if(player){
                 verifyPlayer();
-                result.putString("player","PASS offline, first frame, landscape talk, portrait home");
+                result.putString("player","PASS offline, first frame, landscape talk, freeze, manual retry, exit, portrait home");
                 finish(Activity.RESULT_OK,result);
                 return;
             }
