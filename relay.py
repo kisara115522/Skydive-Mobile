@@ -283,12 +283,16 @@ class Host:
             return ws
         try:
             seq=0
+            layout=mac_session.display_layout(self.args.display)
             while not ws.closed and not self.done.is_set():
                 if not self.auth.devices.known(pub) or (self.device and self.device!=pub):
                     break
                 seq+=1
-                await asyncio.wait_for(ws.send_json(dict(type="desktop",sequence=seq,
-                                                        tailnetIPv4=self.tailnet_ip)),2)
+                status=dict(type="desktop",sequence=seq,tailnetIPv4=self.tailnet_ip,
+                            locked=self.check_lock(force=True))
+                if seq==1 and layout:
+                    status["displays"]=layout
+                await asyncio.wait_for(ws.send_json(status),2)
                 msg=await ws.receive(timeout=4)
                 if msg.type != web.WSMsgType.TEXT or msg.data != f"ack:{seq}":
                     break

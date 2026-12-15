@@ -16,6 +16,17 @@ from media import AUDIO, BH, FRAME, Screen, Voice, blackhole
 from relay import Host, port_occupied, start_proxy, stop_proxy
 
 
+class LayoutTests(unittest.TestCase):
+    def test_relative_layout(self):
+        from mac_session import relative_displays
+        self.assertEqual(relative_displays({1:(0,0,1440,900),2:(1440,-180,1920,1080)},2),
+                         [[1440,0,1920,1080],[0,180,1440,900]])
+        self.assertEqual(relative_displays({1:(0,0,1440,900),2:(-1920,0,1920,1080)},1),
+                         [[1920,0,1440,900],[0,0,1920,1080]])
+        self.assertEqual(relative_displays({1:(0,0,100,100),2:(0,0,100,100)},1),[])
+        self.assertEqual(relative_displays({1:(0,0,100,100)},9),[])
+
+
 class ProxyTest(unittest.IsolatedAsyncioTestCase):
     def test_foreground_and_persistent_ports(self):
         routes = {"TCP": {"443": {}}, "Foreground": {"other": {"TCP": {"8443": {}}}}}
@@ -201,10 +212,19 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
             _,rejected=await self.connect("resume",path="/desktop-status")
             self.assertEqual(rejected.data,1008)
             self.host.lock_probe=lambda:True
-            ws,resp=await self.connect("resume",path="/desktop-status")
-            self.assertEqual(resp.json(),dict(type="desktop",sequence=1,tailnetIPv4="100.64.1.3"))
+            layout=[[1440,0,1920,1080],[0,180,1440,900]]
+            with patch("relay.mac_session.display_layout",return_value=layout):
+                ws,resp=await self.connect("resume",path="/desktop-status")
+            self.assertEqual(resp.json(),dict(type="desktop",sequence=1,tailnetIPv4="100.64.1.3",
+                                              locked=True,displays=layout))
             self.assertIsNone(self.host.session)
+            self.host.lock_probe=lambda:False
             await ws.send_str("ack:1")
+            status=await ws.receive_json(timeout=2)
+            self.assertIs(status["locked"],False)
+            self.assertEqual(status["sequence"],2)
+            self.assertIsNone(self.host.session)
+            await ws.send_str("ack:2")
             self.host.auth.devices.revoke_all()
             self.assertEqual((await ws.receive(timeout=2)).data,1008)
 
