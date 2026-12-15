@@ -2,17 +2,17 @@
 
 **Skydive Mobile 是为 OpenAI [Skydive](https://learn.chatgpt.com/docs/features/skydive) 独立开发的移动伴侣，支持在 Android 手机上实时查看 Mac 桌面、远程单击与按住说话。**
 
-[简体中文](README.md)　·　[English](ENGLISH.md)　·　[v0.4.1](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.1)　·　[MIT 开源许可](LICENSE)
+[简体中文](README.md)　·　[English](ENGLISH.md)　·　[v0.4.3](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.3)　·　[MIT 开源许可](LICENSE)
 
 ## 获取应用
 
 | 平台 | 从源码构建 | 下载安装包 |
 | --- | --- | --- |
-| macOS 14+ · Apple 芯片 | [构建 Mac 主机](#从源码构建) | [下载 Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Mac-arm64.pkg) |
-| Android 10+ | [构建 Android 客户端](#从源码构建) | [下载 Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Android.apk) |
+| macOS 14+ · Apple 芯片 | [构建 Mac 主机](#从源码构建) | [下载 Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) |
+| Android 10+ | [构建 Android 客户端](#从源码构建) | [下载 Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) |
 | iOS | — | **Coming soon** |
 
-[首次安装与权限图解](GETTING_STARTED.md)　·　[Mac 主机指南](mac/README.md)　·　[版本说明与校验值](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.1)
+[首次安装与权限图解](GETTING_STARTED.md)　·　[Mac 主机指南](mac/README.md)　·　[版本说明与校验值](https://github.com/kisara115522/Skydive-Mobile/releases/tag/v0.4.3)
 
 ## 让你的agent安装
 
@@ -58,6 +58,8 @@ https://github.com/kisara115522/Skydive-Mobile/releases/latest
 
 </details>
 
+**简体中文与 English**　默认跟随系统语言。Mac 点击主机面板顶部的地球图标，Android 点击首页底部「语言」，即可切换界面、教程和登录页。两端可独立设置。
+
 ## 产品演示
 
 <p align="center">
@@ -98,14 +100,14 @@ https://github.com/kisara115522/Skydive-Mobile/releases/latest
 
 外出前，在 Mac 与 Android 上登录同一 [Tailscale](https://tailscale.com/download) 账号，启用 MagicDNS 和 HTTPS，选择「外出 · Tailscale」完成配对，并保持 Mac 唤醒。
 
-如需登录已锁定的 Mac，可在受信任的网络内为本人账户单独启用[系统屏幕共享](mac/README.md#锁屏后远程登录)。使用结束后，请同时关闭独立的屏幕共享会话。配对撤销仅管理 Skydive Mobile 串流。
+如需登录已锁定的 Mac，可在受信任的网络内为本人账户单独启用[系统屏幕共享](mac/README.md#锁屏后远程登录)。使用结束后，请同时关闭独立的屏幕共享会话。撤销配对会结束串流和内置登录授权，外部查看器需要单独断开。
 
 ## 从源码构建
 
 在 Apple 芯片 Mac 上安装 [Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。Android 构建环境使用 JDK 21 与 Android SDK 37.0。
 
 ```sh
-git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 (cd android && ./gradlew :app:assembleDebug)

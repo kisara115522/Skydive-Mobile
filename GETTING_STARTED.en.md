@@ -4,14 +4,16 @@
 
 Finish steps 1–3 to see your Mac on Android. Continue through steps 4–5 to talk to Skydive. For access over cellular, choose [Tailscale](#away-from-home) before you pair.
 
-**About the screens below.** These are English reference views. The v0.4.1 apps display controls in Chinese. Match the buttons by position, color and icon. On the Mac, use **Next** at the lower right to advance through setup. To return to the guide later, choose **Setup Guide** near the lower right of the host panel or at the bottom of the Android home screen.
+**Language.** The apps follow the system language by default. On the Mac, select the globe at the top of the panel. On Android, select Language at the bottom of the home screen. Choose English, Simplified Chinese or System Default on each device.
+
+<p align="center"><img src="assets/en/tutorial.png" height="385" alt="Android Setup Guide in English"></p>
 
 ## 1. Install both apps and share your screen
 
 | Platform | What to do |
 | --- | --- |
-| [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Mac-arm64.pkg) | On an Apple silicon Mac running macOS 14 or later, open the package. Keep **Skydive Mobile Mic** selected for voice. To view the desktop or test audio only, choose **Customize** and deselect the microphone. |
-| [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Android.apk) | On Android 10 or later, open the APK and tap **Install**. If prompted, enable **Allow from this source** for the browser or file manager you used, then return to the installer. You can turn it off again afterward. [Android installation help](https://support.google.com/android/answer/9457058?hl=en) |
+| [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) | On an Apple silicon Mac running macOS 14 or later, open the package. Keep **Skydive Mobile Mic** selected for voice. To view the desktop or test audio only, choose **Customize** and deselect the microphone. |
+| [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) | On Android 10 or later, open the APK and tap **Install**. If prompted, enable **Allow from this source** for the browser or file manager you used, then return to the installer. You can turn it off again afterward. [Android installation help](https://support.google.com/android/answer/9457058?hl=en) |
 | iOS | **Coming soon** |
 
 The Mac app is ad hoc signed and has not been notarized by Apple. [Verify the package](RELEASE_NOTES.en.md#verify-your-download) before opening it. If macOS asks you to verify the developer, review [Apple's guidance](https://support.apple.com/en-us/102445). For a package you trust, open **System Settings → Privacy & Security** and select **Open Anyway**.
@@ -74,7 +76,7 @@ Each code works once and expires after five minutes. For a fresh one, select **A
 1. Hold your phone upright. Tap **Test Mic** at the bottom right and grant microphone access. Hold the button again and speak. The level should rise as you talk.
 2. On the Mac, step 4 of the setup guide lets you stop the host and restart it with the phone microphone. On the **Host** tab, select **Stop Host**, choose **Phone Mic** in the middle of the audio row, then select **Start Host**.
 3. Click **Use Phone as Mac Input** below the audio choices. Open **System Settings → Sound**. Set **Input** to **Skydive Mobile Mic** and keep your usual speakers or headphones for **Output**.
-4. On Android, tap **Reconnect** if the player is paused or **Connect Mac** from home. The talk button now reads **Hold to Talk** in the reference view.
+4. On Android, tap **Reconnect** if the player is paused or **Connect Mac** from home. The talk button now reads **Hold to Talk**.
 
 <p align="center"><img src="assets/en/mic.png" width="410" alt="Phone Mic selected on the Mac with the input switch directly underneath"></p>
 

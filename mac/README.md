@@ -8,6 +8,8 @@
 
 ## 安装和打开
 
+点击面板顶部的地球图标可选择「简体中文」「English」或「跟随系统」。
+
 使用搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。可[从源码构建](#从源码构建)，或在 [Releases](https://github.com/kisara115522/Skydive-Mobile/releases) 下载 Mac PKG。
 
 主机启动时自动检测麦克风。若驱动已安装但尚未识别，请停止主机，在新手引导第 4 步选择「刷新音频服务」。确认后系统音频会短暂中断。
@@ -63,7 +65,7 @@
 1. 手机轻点画面，点「Skydive → 开始监听」。主机将发送一次 Option + 空格。
 2. 看到面板进入监听状态，按住手机底部按钮说话，松开停止送音。
 3. 点「Skydive → 结束监听」，看一眼 Mac 上的麦克风状态。如果需要手动结束，点 Skydive 面板上的波形按钮。要取消正在执行的操作，点 Skydive 的「停止」。
-4. 确认监听结束后再停主机。如果由主机切换了输入，它会尝试恢复原设备。也可以在「设置」点「恢复原输入」。
+4. 确认监听结束后再停主机。确认监听结束后可选择恢复原输入，或保留手机麦克风，稍后到「设置」点「恢复原输入」。
 
 主机使用两组固定全局快捷键。开始监听发送 **⌥ 空格**，结束监听发送 **⇧⌘.**（Shift + Command + 句号）。每次操作发送一次。请先核对 Mac 快捷键绑定，以 Skydive 面板显示的监听状态为准。
 
@@ -77,7 +79,7 @@
 2. 点屏幕共享旁的信息按钮，访问范围选「仅这些用户」，只添加自己的 Mac 账户。保留 Mac 账户认证，并将屏幕共享限制在可信网络内。让公网端口转发和通用 VNC 密码保持关闭。
 3. 回到主机点「重新检查」。出门前把手机切到蜂窝网络，确认能连接。
 4. Mac 锁屏时，手机会收起画面并停止送音。点「连接 Mac」或「检查并重连」。Android 选「在 App 内登录 Mac」。
-5. 核对主机名称后，使用运行 Skydive 的 Mac 账户登录，选择当前桌面。如果仍显示锁屏窗口，在共享画面上完成解锁，再点「检查并切回高清」。
+5. 核对主机名称后，使用运行 Skydive 的 Mac 账户登录，选择当前桌面。如果仍显示锁屏窗口，在共享画面上完成解锁，再点「切回高清」。
 
 <p align="center"><img src="../shared/guide/remote.png" width="410" alt="从远程登录页面打开系统共享设置，再点重新检查"></p>
 
@@ -99,10 +101,10 @@
 
 ## 从源码构建
 
-使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.1)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
+使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
 ```sh
-git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 ```

@@ -2,14 +2,14 @@
 
 **Skydive Mobile is an independent companion for OpenAI’s [Skydive](https://learn.chatgpt.com/docs/features/skydive), bringing live Mac desktop viewing, remote clicks and push-to-talk audio to Android.**
 
-[English](ENGLISH.md) · [Chinese](README.md) · [v0.4.1](RELEASE_NOTES.en.md) · [MIT License](LICENSE)
+[English](ENGLISH.md) · [Chinese](README.md) · [v0.4.3](RELEASE_NOTES.en.md) · [MIT License](LICENSE)
 
 ## Get the apps
 
 | Platform | Build from source | Download |
 | --- | --- | --- |
-| Apple silicon · macOS 14+ | [Build the Mac host](#build-from-source) | [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Mac-arm64.pkg) |
-| Android 10+ | [Build the Android client](#build-from-source) | [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Android.apk) |
+| Apple silicon · macOS 14+ | [Build the Mac host](#build-from-source) | [Mac installer · PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) |
+| Android 10+ | [Build the Android client](#build-from-source) | [Android app · APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk) |
 | iOS | — | **Coming soon** |
 
 [Illustrated setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.en.md) · [Release notes and checksums](RELEASE_NOTES.en.md)
@@ -71,7 +71,7 @@ Install and verify Skydive Mobile on this Mac and my Android phone. Carry out th
   <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download with sound · 24 seconds · MP4</strong></a>
 </p>
 
-The demo and setup guides use English reference views. The v0.4.1 apps display their controls in Chinese.
+The Mac host and Android client follow the system language. Use the globe at the top of the Mac panel or **Language** at the bottom of the Android home screen to switch between English and Simplified Chinese.
 
 ## A mobile workspace for Mac
 
@@ -105,14 +105,14 @@ Check the global shortcut assignments on the Mac. Confirm the listening state in
 
 ## Remote access
 
-Install [Tailscale](https://tailscale.com/download) on both devices and sign in with the same account. Enable MagicDNS and HTTPS, then pair using **Tailscale**. Keep the Mac awake. To sign in to a locked Mac, enable Screen Sharing for your account on a trusted network, then select **Sign In to Mac** on Android. After signing in, select **Resume HD** to resume HD playback. Close the separate Screen Sharing session when finished. Revoking a phone in Skydive Mobile controls the streaming session only.
+Install [Tailscale](https://tailscale.com/download) on both devices and sign in with the same account. Enable MagicDNS and HTTPS, then pair using **Tailscale**. Keep the Mac awake. To sign in to a locked Mac, enable Screen Sharing for your account on a trusted network, then select **Sign In to Mac** on Android. After signing in, select **Resume HD** to resume HD playback. Close the separate Screen Sharing session when finished. Revoking a phone ends its stream and in-app sign-in authorization. End external viewer sessions separately.
 
 ## Build from source
 
 Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Android builds require JDK 21 and Android SDK 37.0.
 
 ```sh
-git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 (cd android && ./gradlew :app:assembleDebug)
