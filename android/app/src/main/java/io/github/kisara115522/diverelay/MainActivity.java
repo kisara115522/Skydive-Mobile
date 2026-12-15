@@ -31,7 +31,7 @@ public final class MainActivity extends Activity {
     String verifiedOrigin;
     long lockedAt;
     int width=16,height=10;
-    boolean chrome=true,pressed,live;
+    boolean chrome=true,pressed,live,floating;
     int screenId,retries;
     boolean foreground,wantsConnection;
     final RemoteLogin.ReturnCheck loginReturn=new RemoteLogin.ReturnCheck();
@@ -51,7 +51,7 @@ public final class MainActivity extends Activity {
     double x=.5,y=.5,z=1;
     long lastView;
     String audio="off";
-    final Runnable hide=()->{if(link!=null&&!pressed&&wide())bars(false);};
+    final Runnable hide=()->{if(live&&link!=null&&!pressed&&wide())bars(false);};
     final Runnable finalView=()->{if(link!=null) link.view(x,y,z);};
 
     int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -459,24 +459,28 @@ public final class MainActivity extends Activity {
         gap(bottom,8);
         talk=button("按住说话",true,v->{});
         talk.setEnabled(false);talk.setAlpha(.5f);
+        talk.setSingleLine(true);
         talk.setOnTouchListener((v,e)->{
             switch(e.getActionMasked()){
                 case MotionEvent.ACTION_DOWN:
+                    if(!v.isEnabled() || !live || link==null || !link.hasFrame())return true;
                     if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
                         requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},60);return true;
                     }
-                    if(link!=null){pressed=true;ui.removeCallbacks(hide);link.down();talk.setBackground(bg(0xffffa186,14));}
+                    pressed=true;ui.removeCallbacks(hide);link.down();styleTalk();
+                    if(floating)bars(false);
                     break;
                 case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_POINTER_DOWN:release();break;
             }
             return true;
         });
+        floating=false;
         bottom.addView(talk,dp(118),dp(56));
         var b=new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.BOTTOM);
         b.setMargins(dp(14),0,dp(14),dp(24));root.addView(bottom,b);
         x=y=.5;z=1;chrome=true;
         gestures();
-        root.post(this::layoutVideo);
+        layoutVideo();
     }
 
     final class Listener implements Link.UI {
@@ -536,24 +540,53 @@ public final class MainActivity extends Activity {
                 modeText.setText(active?"电平  "+(level*100/32768)+"%":width+" × "+height);
                 details.setText(String.format(Locale.ROOT,"%d fps   ·   %.1f×",fps,z));
                 talk.setEnabled(enabled);talk.setAlpha(enabled?1:.5f);
+                talk.setVisibility(floating && !enabled ? View.GONE:View.VISIBLE);
                 talk.setText(!enabled?"仅观看":pressed?"松开停止":mode.equals("meter")?"按住测音":"按住说话");
             });
         }
     }
     void release() {
         if (link!=null) link.release();
-        if(pressed){pressed=false;talk.setBackground(bg(MINT,14));bars(true);}
+        if(pressed){pressed=false;styleTalk();if(!floating)bars(true);}
     }
-    void bars(boolean visible){
+    void styleTalk(){
+        GradientDrawable pill=bg(pressed?0xffffa186:floating?0x750b1419:MINT,floating?24:14);
+        if(floating && !pressed)pill.setStroke(dp(1),0x66ffffff);
+        talk.setBackground(pill);
+        talk.setTextColor(floating && !pressed ? WHITE:DARK);
+        talk.setTextSize(floating ? 14:16);
+        talk.setCompoundDrawablesWithIntrinsicBounds(floating && !pressed ? R.drawable.voice:0,0,0,0);
+        talk.setCompoundDrawablePadding(dp(6));
+        talk.setText(!talk.isEnabled()?"仅观看":pressed?"松开停止":audio.equals("meter")?"按住测音":"按住说话");
+    }
+    void placeTalk(){
+        boolean landscape=wide();
+        if(landscape==floating)return;
+        release();
+        ((ViewGroup)talk.getParent()).removeView(talk);
+        floating=landscape;
+        if(floating)root.addView(talk,new FrameLayout.LayoutParams(dp(132),dp(48),Gravity.CENTER));
+        else bottom.addView(talk,dp(118),dp(56));
+        talk.setVisibility(floating && audio.equals("off") ? View.GONE:View.VISIBLE);
+        styleTalk();
+        bars(!landscape,false);
+    }
+    void bars(boolean visible){bars(visible,true);}
+    void bars(boolean visible,boolean animate){
         chrome=visible;
         ui.removeCallbacks(hide);
         for(View bar:new View[]{top,bottom}){
             bar.animate().cancel();
+            if(!animate){
+                bar.setAlpha(visible?1:0);
+                bar.setVisibility(visible?View.VISIBLE:View.GONE);
+                continue;
+            }
             if(visible)bar.setVisibility(View.VISIBLE);
             bar.animate().alpha(visible?1:0).setDuration(145)
                 .withEndAction(()->{if(!visible)bar.setVisibility(View.GONE);}).start();
         }
-        if(visible && !pressed && wide())ui.postDelayed(hide,4300);
+        if(visible && !pressed && wide())ui.postDelayed(hide,2700);
     }
     void disconnect(String reason){cancelRetry();endLogin();if(link!=null)link.fail(reason);}
     void layoutVideo(){
@@ -561,6 +594,7 @@ public final class MainActivity extends Activity {
         double s=Math.min(root.getWidth()/(double)width,root.getHeight()/(double)height);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams((int)(width*s),(int)(height*s),Gravity.CENTER);
         surface.setLayoutParams(p);
+        placeTalk();
         rotate.setText(wide()?"竖屏":"横屏");
         int inset=dp(wide()?42:14);
         for(View bar:new View[]{top,bottom}){
