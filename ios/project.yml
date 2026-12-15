@@ -23,7 +23,7 @@ targets:
     info:
       path: DiveRelay/Info.plist
       properties:
-        CFBundleDisplayName: DiveRelay
+        CFBundleDisplayName: Skydive Mobile
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}

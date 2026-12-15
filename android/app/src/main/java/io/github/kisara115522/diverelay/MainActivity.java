@@ -9,7 +9,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.*;
 import android.text.InputType;
 import android.view.*;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import java.util.Locale;
@@ -21,12 +20,22 @@ public final class MainActivity extends Activity {
     FrameLayout root;
     LinearLayout home,top,bottom;
     SurfaceView surface;
-    EditText address;
     TextView help,status,details,talk,rotate,modeText;
     Link link;
     int width=16,height=10;
     boolean chrome=true,pressed,live;
-    int screenId;
+    int screenId,retries;
+    boolean foreground,wantsConnection;
+    final Runnable retry=()->{if(wantsConnection && foreground && !live)connect(null);};
+    void cancelRetry(){wantsConnection=false;retries=0;ui.removeCallbacks(retry);}
+    void scheduleRetry(){
+        if(!foreground || !wantsConnection || live || retries>=5 || Pairing.saved(this).isEmpty())return;
+        ui.removeCallbacks(retry);
+        int delay=Math.min(16,1<<retries++);
+        help.setText("等待 "+delay+" 秒后重连 · 点此取消");
+        help.setOnClickListener(v->{cancelRetry();showHome("已取消重连");});
+        ui.postDelayed(retry,delay*1000L);
+    }
     double x=.5,y=.5,z=1;
     long lastView;
     String audio="off";
@@ -55,7 +64,9 @@ public final class MainActivity extends Activity {
     TextView button(String label,boolean main,View.OnClickListener action) {
         TextView b=text(label,main?16:14,main?DARK:WHITE,true);
         b.setGravity(Gravity.CENTER);
-        b.setBackground(bg(main?MINT:0xee243034,14));
+        var ripple=new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(main?0x33112a22:0x22ffffff),bg(main?MINT:0xee20292d,16),null);
+        b.setBackground(ripple);
         b.setPadding(dp(14),dp(10),dp(14),dp(10));
         b.setMinHeight(dp(main?54:44));
         b.setOnClickListener(action);
@@ -71,7 +82,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().setNavigationBarColor(DARK);
         root=new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
@@ -106,30 +117,61 @@ public final class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
         root.addView(scroll,MATCH,MATCH);
-        home=box(true);home.setPadding(dp(25),dp(58),dp(25),dp(44));
+        boolean known=!Pairing.saved(this).isEmpty();
+        if(known)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        home=box(true);
+        home.setGravity(Gravity.CENTER_HORIZONTAL);
+        home.setPadding(dp(28),dp(44),dp(28),dp(40));
         scroll.addView(home,MATCH,WRAP);
         LinearLayout brand=box(false);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.icon);
-        brand.addView(mark,dp(40),dp(40));gap(brand,10);
-        brand.addView(text("DiveRelay",22,WHITE,true));home.addView(brand);
-        home.addView(text("SKYDIVE   /   ANDROID",12,MINT,true),lp(MATCH,WRAP,48));
-        home.addView(text("连接你的 Mac",34,WHITE,true),lp(MATCH,WRAP,10));
-        home.addView(text("扫描 Mac 上的一次性二维码，或粘贴完整配对链接。连接后按住说话。",15,DIM,false),lp(MATCH,WRAP,12));
-        home.addView(button("扫描配对码",true,v->scan()),lp(MATCH,WRAP,32));
-        address=new EditText(this);
-        address.setHint("https://…/#配对码");
-        address.setHintTextColor(0xff889899);address.setTextColor(WHITE);address.setTextSize(15);
-        address.setSingleLine();address.setSaveEnabled(false);
-        address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        address.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        address.setBackground(bg(0xff172125,12));
-        address.setPadding(dp(15),dp(15),dp(15),dp(15));
-        home.addView(address,lp(MATCH,WRAP,22));
-        home.addView(button("使用链接连接  ↗",false,v->connect(address.getText().toString())),lp(MATCH,dp(50),10));
-        help=text(error.isEmpty()?"配对链接 5 分钟有效 · 请勿分享":error,13,error.isEmpty()?DIM:0xffffac93,false);
-        home.addView(help,lp(MATCH,WRAP,18));
-        TextView privacy=text("只有按住时才采集手机声音。断开串流后，请在 Mac 单独停止 Skydive 的监听与操作。",13,DIM,false);
-        home.addView(privacy,lp(MATCH,WRAP,36));
+        ImageView mark=new ImageView(this);
+        mark.setImageResource(R.drawable.icon);
+        brand.addView(mark,dp(34),dp(34));gap(brand,10);
+        brand.addView(text("Skydive Mobile",19,WHITE,true));home.addView(brand,lp(WRAP,WRAP,12));
+        home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(10),1));
+        home.addView(new DevicesView(this),lp(MATCH,dp(170),0));
+        TextView title=text(known?"你的 Mac":"连接你的 Mac",30,WHITE,true);
+        home.addView(title,lp(WRAP,WRAP,10));
+        TextView line=text(known?java.net.URI.create(Pairing.saved(this)).getHost():"扫描 Mac 上的二维码，只需配对一次",15,known?MINT:DIM,false);
+        line.setGravity(Gravity.CENTER);
+        home.addView(line,lp(MATCH,WRAP,10));
+        home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(22),1.3f));
+        LinearLayout actions=box(true);
+        int panelWidth=Math.min(dp(390),getResources().getDisplayMetrics().widthPixels-dp(56));
+        home.addView(actions,lp(Math.max(dp(200),panelWidth),WRAP,0));
+        if(known) {
+            actions.addView(button("连接 Mac",true,v->{cancelRetry();connect(null);}),lp(MATCH,dp(56),0));
+            actions.addView(button("管理配对",false,v->manage()),lp(MATCH,dp(52),12));
+        } else {
+            actions.addView(button("扫描配对码",true,v->scan()),lp(MATCH,dp(56),0));
+            actions.addView(button("粘贴配对链接",false,v->pasteLink()),lp(MATCH,dp(52),12));
+        }
+        help=text(error.isEmpty()?"仅在按住时发送语音":error,13,error.isEmpty()?DIM:0xffffad98,false);
+        help.setGravity(Gravity.CENTER);
+        help.setMinHeight(dp(42));
+        home.addView(help,lp(MATCH,WRAP,10));
+        home.setAlpha(0f);
+        home.animate().alpha(1f).setDuration(155).start();
+    }
+
+    void manage(){
+        cancelRetry();
+        new android.app.AlertDialog.Builder(this).setTitle("管理配对")
+            .setItems(new String[]{"扫描新配对码","粘贴新配对链接","忘记此 Mac"},(d,i)->{
+                if(i==0)scan();
+                if(i==1)pasteLink();
+                if(i==2)new android.app.AlertDialog.Builder(this)
+                    .setMessage("忘记后，需要在电脑旁重新扫码。")
+                    .setPositiveButton("忘记",(dialog,k)->{Pairing.forget(this);showHome("已忘记 Mac");})
+                    .setNegativeButton("取消",null).show();
+            }).show();
+    }
+    void pasteLink(){
+        var clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+        CharSequence value=clip!=null && clip.getItemCount()>0 ? clip.getItemAt(0).getText():null;
+        if(value==null || value.length()>2048){help.setText("请先复制 Mac 上的配对链接");return;}
+        connect(value.toString());
     }
 
     void scan() {
@@ -139,9 +181,12 @@ public final class MainActivity extends Activity {
     }
     void connect(String raw) {
         if(link!=null || live || isFinishing())return;
-        if(raw.isBlank()){help.setText("请先粘贴 Mac 生成的配对链接");return;}
-        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(),0);
-        address.getText().clear();
+        if(raw!=null && raw.isBlank()){help.setText("请先粘贴 Mac 生成的配对链接");return;}
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        final Pairing pair;
+        try{pair=new Pairing(this,raw);}catch(RuntimeException e){help.setText("无效的配对链接");return;}
+        ui.removeCallbacks(retry);
+        wantsConnection=raw==null;
         live=true;
         int generation=++screenId;
         root.removeAllViews();root.setBackgroundColor(Color.BLACK);
@@ -152,11 +197,13 @@ public final class MainActivity extends Activity {
         surface.getHolder().addCallback(new SurfaceHolder.Callback(){
             public void surfaceCreated(SurfaceHolder holder){
                 if(screenId!=generation || link!=null) return;
-                try {link=new Link(raw,holder.getSurface(),new Listener(generation));}
+                try {link=new Link(pair,holder.getSurface(),new Listener(generation));}
                 catch(RuntimeException e){ui.post(()->{if(screenId==generation)showHome("链接无效，请复制完整的 HTTPS 配对链接。");});}
             }
             public void surfaceChanged(SurfaceHolder h,int fmt,int w,int hgt){}
-            public void surfaceDestroyed(SurfaceHolder h){if(screenId==generation)disconnect("画面已关闭");}
+            public void surfaceDestroyed(SurfaceHolder h){
+                if(screenId==generation && link!=null)link.fail("已暂停，返回后会自动重连。");
+            }
         });
         top=box(false);
         top.setBackground(bg(0xb6131b1e,18));
@@ -214,7 +261,13 @@ public final class MainActivity extends Activity {
         public void size(int w,int h){
             post(()->{width=w;height=h;layoutVideo();bars(true);});
         }
-        public void finish(String reason){post(()->{link=null;showHome(reason);});}
+        public void finish(String reason){post(()->{
+            link=null;
+            if(reason.contains("授权") || reason.contains("证书") || reason.contains("身份") || reason.contains("密钥"))
+                cancelRetry();
+            showHome(reason);
+            scheduleRetry();
+        });}
         public void rect(double cx,double cy,double zoom){post(()->{
             if(Link.now()-lastView>60){x=cx;y=cy;z=zoom;}
         });}
@@ -222,8 +275,10 @@ public final class MainActivity extends Activity {
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
                 audio=mode;
+                wantsConnection=true;
+                retries=0;
                 boolean enabled=!mode.equals("off");
-                status.setText("●  "+(active?"正在送音":mode.equals("meter")?"仅测音":enabled?"BlackHole":"仅观看"));
+                status.setText("●  "+(active?"正在送音":mode.equals("meter")?"仅测音":enabled?"已连接":"仅观看"));
                 modeText.setText(active?"电平  "+(level*100/32768)+"%":width+" × "+height);
                 details.setText(String.format(Locale.ROOT,"%d fps   ·   %.1f×",fps,z));
                 talk.setEnabled(enabled);talk.setAlpha(enabled?1:.5f);
@@ -238,11 +293,15 @@ public final class MainActivity extends Activity {
     void bars(boolean visible){
         chrome=visible;
         ui.removeCallbacks(hide);
-        top.setVisibility(visible?View.VISIBLE:View.GONE);
-        bottom.setVisibility(visible?View.VISIBLE:View.GONE);
+        for(View bar:new View[]{top,bottom}){
+            bar.animate().cancel();
+            if(visible)bar.setVisibility(View.VISIBLE);
+            bar.animate().alpha(visible?1:0).setDuration(145)
+                .withEndAction(()->{if(!visible)bar.setVisibility(View.GONE);}).start();
+        }
         if(visible && !pressed && wide())ui.postDelayed(hide,4300);
     }
-    void disconnect(String reason){if(link!=null)link.fail(reason);}
+    void disconnect(String reason){cancelRetry();if(link!=null)link.fail(reason);}
     void layoutVideo(){
         if(!live || root.getWidth()==0 || root.getHeight()==0 || surface==null || width<1 || height<1)return;
         double s=Math.min(root.getWidth()/(double)width,root.getHeight()/(double)height);
@@ -302,8 +361,16 @@ public final class MainActivity extends Activity {
         super.onWindowFocusChanged(focus);
         if(!focus)release();else if(live)immersive(true);
     }
-    @Override protected void onPause(){release();super.onPause();}
-    @Override protected void onStop(){disconnect("应用已退到后台，请重新配对。");super.onStop();}
+    @Override protected void onPause(){foreground=false;release();super.onPause();}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;
+        if(wantsConnection && !live) scheduleRetry();
+    }
+    @Override protected void onStop(){
+        foreground=false;ui.removeCallbacks(retry);
+        if (link!=null)link.fail("已暂停，返回后会自动重连。");
+        super.onStop();
+    }
     @Override protected void onDestroy(){screenId++;disconnect("已断开");super.onDestroy();}
     @Override public void onBackPressed(){if(live)disconnect("已断开");else super.onBackPressed();}
 }

@@ -16,12 +16,19 @@ struct Feedback {
 final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var feedback: ((Feedback) -> Void)?
     var ended: ((String) -> Void)?
+    var ready: ((Pairing, Bool) -> Void)?
+    private(set) var retryable = false
     var interrupted: (() -> Void)?
     private let worker = DispatchQueue(label: "DiveRelay.socket", qos: .userInteractive)
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
     private let video: VideoDecoder
-    private var pairingKey: String?
+    private enum Phase { case opening, challenge, verifying, watching }
+    private var phase = Phase.opening
+    private var identity: Pairing?
+    private var enrolling = false
+    private var lanPin: LANPin?
+    private var pinVerified = false
     private var watchdog: DispatchSourceTimer?
     private var lastTick: Double = 0
     private var lastIDR: Double = 0
@@ -54,7 +61,10 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         queue.underlyingQueue = worker
         let session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
         self.session = session
-        pairingKey = pairing.secret
+        identity = pairing
+        enrolling = pairing.secret != nil
+        lanPin = pairing.pin
+        pinVerified = false
         let task = session.webSocketTask(with: pairing.request)
         task.maximumMessageSize = 12_000_016
         socket = task
@@ -71,7 +81,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     private func checkHealth() {
         let age = now - lastTick
         if age > (beacon == 0 ? 12 : 2) {
-            finish("连接超时。请检查网络并获取新链接。")
+            finish("连接超时，请检查网络。", retry: true)
         } else if active != 0, age > 0.32 || (!accepted && now - silentSince > 0.45) {
             cancelTalk()
         }
@@ -81,18 +91,53 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         worker.async { self.finish(nil) }
     }
 
-    private func finish(_ message: String?) {
+    private func finish(_ message: String?, retry: Bool = false, code: Int? = nil) {
         guard let task = socket else { return }
+        let status = code ?? task.closeCode.rawValue
+        var reason = message
+        retryable = retry
+        if status == 1008 {
+            retryable = false
+            reason = enrolling ? "配对码无效或已过期，请重新扫码。" : "Mac 已拒绝此设备，请重新配对。"
+        } else if status == 1013 {
+            retryable = true
+            reason = "Mac 暂时忙碌，请稍后重试。"
+        }
         if active != 0 { stopTalk() }
-        task.send(.string(#"{"type":"close"}"#)) { _ in }
+        if message == nil, phase == .watching {
+            task.send(.string(#"{"type":"close"}"#)) { _ in }
+        }
         socket = nil
-        pairingKey = nil
+        identity = nil
         task.cancel(with: .normalClosure, reason: nil)
         watchdog?.cancel()
         watchdog = nil
         session?.invalidateAndCancel()
         session = nil
-        if let message { DispatchQueue.main.async { self.ended?(message) } }
+        if let reason { DispatchQueue.main.async { self.ended?(reason) } }
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard let pin = lanPin else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard session === self.session, !space.isProxy(),
+              space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = space.serverTrust, pin.verify(trust, host: space.host, port: space.port) else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            finish("Mac 证书与配对信息不符或已失效，请重新扫码。")
+            return
+        }
+        pinVerified = true
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        urlSession(session, didReceive: challenge, completionHandler: completionHandler)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -104,19 +149,24 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didOpenWithProtocol protocol: String?) {
-        guard let pairingKey, webSocketTask === socket else { return }
-        self.pairingKey = nil
-        send(.string(pairingKey))
+        guard let identity, webSocketTask === socket, phase == .opening else { return }
+        guard lanPin == nil || pinVerified else {
+            finish("未能确认 Mac 的局域网证书，请重新扫码。")
+            return
+        }
+        self.identity = identity.withoutToken()
+        phase = .challenge
+        control(identity.greeting)
         next()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        finish("连接已结束。请从 Mac 重新获取链接。")
+        finish("连接已结束，请检查 Mac 主机状态。", retry: true)
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
-        finish("主机已断开。请从 Mac 重新获取链接。")
+        finish("主机已断开。", retry: true, code: closeCode.rawValue)
     }
 
     private func next() {
@@ -125,13 +175,16 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             worker.async {
                 guard self.socket != nil else { return }
                 guard case .success(let message) = result else {
-                    self.finish("未能接收画面。请检查主机和一次性链接。")
+                    self.finish("未能接收画面，请检查主机。", retry: true)
                     return
                 }
                 self.next()
                 switch message {
                 case .data(let data):
-                    guard data.count > 13 else { self.finish("无效的视频数据。"); return }
+                    guard self.phase == .watching, data.count > 13 else {
+                        self.finish("无效的视频数据。")
+                        return
+                    }
                     self.send(.string("ack:\(data.word(0))"))
                     if !self.video.consume(data), self.now - self.lastIDR > 0.25 {
                         self.lastIDR = self.now
@@ -150,7 +203,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             guard let self, audio || error != nil else { return }
             worker.async {
                 if audio { self.inflight -= 1 }
-                if error != nil { self.finish("网络已中断。") }
+                if error != nil { self.finish("网络已中断。", retry: true) }
             }
         }
     }
@@ -164,6 +217,32 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         guard text.utf8.count <= 4096,
               let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let type = object["type"] as? String else { return }
+        switch phase {
+        case .opening:
+            return
+        case .challenge:
+            guard type == "challenge", let nonce = object["nonce"] as? String,
+                  let proof = try? identity?.signature(nonce: nonce) else {
+                finish("无效的配对请求。")
+                return
+            }
+            phase = .verifying
+            control(["type":"proof", "signature":proof])
+            return
+        case .verifying:
+            guard type == "ready", let identity else {
+                finish("设备验证未通过，请检查配对状态。")
+                return
+            }
+            phase = .watching
+            self.identity = nil
+            let fresh = enrolling
+            enrolling = false
+            DispatchQueue.main.async { self.ready?(identity, fresh) }
+            return
+        case .watching:
+            break
+        }
         if type == "gate", active != 0 {
             if (object["press"] as? UInt32) == active { accepted = true }
             if (object["denied"] as? UInt32) == active { cancelTalk() }
@@ -188,13 +267,14 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     func view(_ crop: Crop) {
         worker.async {
+            guard self.phase == .watching else { return }
             self.control(["type":"view","x":crop.x,"y":crop.y,"zoom":crop.zoom])
         }
     }
 
     func begin(_ id: UInt32) {
         worker.async {
-            guard self.socket != nil, self.mode != .off, self.active == 0,
+            guard self.socket != nil, self.phase == .watching, self.mode != .off, self.active == 0,
                   self.now - self.lastTick < 0.3 else {
                 DispatchQueue.main.async { self.interrupted?() }
                 return

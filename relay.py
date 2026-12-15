@@ -1,12 +1,9 @@
-"""One foreground session, one short-lived pairing credential, no public relay."""
+"""One paired viewer at a time. No public relay or retained media."""
 import argparse
 import asyncio
-import contextlib
-import hmac
 import json
 import logging
 from pathlib import Path
-import secrets
 import signal
 import ssl
 import sys
@@ -15,7 +12,7 @@ import time
 import urllib.parse
 
 from aiohttp import web
-from aiortc import RTCPeerConnection, RTCConfiguration, RTCSessionDescription, RTCRtpSender
+from pairing import Devices, Auth, HOME
 import qrcode
 
 from media import ROOT, Screen, Voice
@@ -23,40 +20,15 @@ from media import ROOT, Screen, Voice
 
 class Session:
     def __init__(self, screen, voice):
-        self.pc = RTCPeerConnection(RTCConfiguration(iceServers=[]))
         self.video, self.voice = screen, voice
-        self.control = None
         self.finished = asyncio.Event()
-        self.watchdog = None
         self.last_crop = 0.
         self.started = self.pong = time.monotonic()
-        self.pc.on("datachannel", self.channel)
-        self.pc.on("connectionstatechange", self.state)
-        self.video.on("ended", self.end)
-
-    def state(self):
-        if not isinstance(self,SocketSession):
-            print("WebRTC",self.pc.connectionState,flush=True)
-        if self.pc.connectionState in ("failed", "closed", "disconnected"):
-            self.end()
+        self.video.on("ended",self.end)
 
     def end(self):
         self.voice.mute()
         self.finished.set()
-
-    def channel(self, channel):
-        channel.on("close", self.end)
-        if channel.label == "control" and self.control is None:
-            self.control = channel
-            channel.on("message", self.receive)
-        elif channel.label == "mic" and not channel.ordered and channel.maxRetransmits == 0:
-            channel.on("message", self.voice.feed)
-        else:
-            self.end()
-
-    def send(self, **payload):
-        if self.control and self.control.readyState == "open" and self.control.bufferedAmount < 8192:
-            self.control.send(json.dumps(payload,separators=(",",":")))
 
     def receive(self, raw):
         if not isinstance(raw,str) or len(raw)>256 or self.finished.is_set():
@@ -90,8 +62,7 @@ class Session:
         try:
             while not self.finished.is_set():
                 now = time.monotonic()
-                # Disconnect on lost browser heartbeat, even if ICE stays connected.
-                if now-self.pong > (2 if self.control or isinstance(self,SocketSession) else 15):
+                if now-self.pong > 2:
                     break
                 b = self.voice.tick()
                 self.send(type="tick",beacon=b,mode=self.voice.mode,press=self.voice.id,
@@ -103,36 +74,14 @@ class Session:
         finally:
             self.end()
 
-    async def answer(self,sdp):
-        tc = self.pc.addTransceiver("video", direction="sendonly")
-        tc.setCodecPreferences([c for c in RTCRtpSender.getCapabilities("video").codecs
-                                if c.mimeType.lower() in ("video/h264","video/rtx")])
-        # Avoid ending ICE when mDNS cannot resolve across the private network.
-        sdp = sdp.replace("a=end-of-candidates\r\n","")
-        await self.pc.setRemoteDescription(RTCSessionDescription(sdp=sdp,type="offer"))
-        if len(self.pc.getTransceivers()) != 1:
-            raise ValueError("single video transceiver required")
-        tc.sender.replaceTrack(self.video)
-        answer = await self.pc.createAnswer()
-        if "H264/90000" not in answer.sdp:
-            raise ValueError("H264 required")
-        await self.pc.setLocalDescription(answer)
-        self.watchdog = asyncio.create_task(self.monitor())
-        return self.pc.localDescription.sdp
-
     async def close(self):
         self.end()
-        if self.watchdog:
-            self.watchdog.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self.watchdog
         self.voice.close()
         await self.video.close()
-        await self.pc.close()
 
 
 class SocketSession(Session):
-    """WebCodecs path for networks that cannot establish a WebRTC UDP pair."""
+    """Native H.264 path with bounded outstanding frames."""
 
     def __init__(self, screen, voice, ws):
         super().__init__(screen,voice)
@@ -214,11 +163,9 @@ async def headers(request, handler):
 class Host:
     def __init__(self, origin, options):
         self.origin, self.args = origin, options
-        self.key = secrets.token_urlsafe(24)
-        self.expires = time.monotonic()+300
-        self.claimed = False
-        self.done = asyncio.Event()
-        self.session = None
+        self.auth = Auth(Devices(getattr(options,"state_dir",HOME)))
+        self.session=self.device=None
+        self.done=asyncio.Event()
 
     def app(self):
         @web.middleware
@@ -229,66 +176,62 @@ class Host:
             return await handler(request)
         app = web.Application(middlewares=[headers,owner],client_max_size=64*1024)
         async def health(request):
-            return web.json_response({"app":"DiveRelay","version":1})
+            return web.json_response({"app":"Skydive Mobile","version":1})
         app.router.add_get("/",health)
         app.router.add_get("/stream",self.socket)
-        app.router.add_post("/pair",self.pair)
         return app
 
-    async def socket(self, request):
+    async def socket(self,request):
         if (request.headers.get("Origin")!=self.origin or
-                request.host != urllib.parse.urlsplit(self.origin).netloc or self.claimed):
+                request.host!=urllib.parse.urlsplit(self.origin).netloc or self.done.is_set()):
             raise web.HTTPForbidden()
-        ws = web.WebSocketResponse(max_msg_size=2048,compress=False,timeout=1)
+        ws=web.WebSocketResponse(max_msg_size=2048,compress=False,timeout=1)
         await ws.prepare(request)
-        try:
-            first = await ws.receive(timeout=4)
-        except TimeoutError:
-            await ws.close()
-            return ws
-        if (first.type!=web.WSMsgType.TEXT or self.claimed or time.monotonic()>=self.expires
-                or not hmac.compare_digest(first.data.encode(),self.key.encode())):
+        proof=await self.auth.verify(ws)
+        if proof is None:
             await ws.close(code=1008)
             return ws
-        self.claimed = True
+        if self.session or self.done.is_set():
+            await ws.close(code=1013)
+            return ws
+        pub,method=proof
+        session=None
         try:
-            screen = Screen(self.args.display,self.args.width,self.args.mbps)
-            self.session = SocketSession(screen,Voice(self.args.audio),ws)
-            print("WebCodecs 已配对。按 Ctrl+C 随时结束串流。",flush=True)
-            await self.session.stream()
+            # No await between rechecking the credential and reserving the host.
+            self.auth.commit(pub,method)
+            self.device=pub
+            session=SocketSession(Screen(self.args.display,self.args.width,self.args.mbps),
+                                  Voice(self.args.audio),ws)
+            self.session=session
+            await ws.send_json(dict(type="ready"))
+            print("设备验证通过，已开始串流。",flush=True)
+            await session.stream()
         except Exception as exc:
-            logging.error("WebCodecs stopped: %s",type(exc).__name__)
+            logging.error("Session stopped: %s",type(exc).__name__)
         finally:
-            self.done.set()
+            if session:
+                try:
+                    await session.close()
+                finally:
+                    self.session=None
+                    self.device=None
+            if not ws.closed:
+                await ws.close(code=1011)
+            if getattr(self.args,"once",False):
+                self.done.set()
+            else:
+                print("本次串流已结束，Mac 等待已配对手机重连。",flush=True)
         return ws
-
-    async def pair(self, request):
-        auth = request.headers.get("Authorization","").encode()
-        if (request.headers.get("Origin")!=self.origin or
-            request.host != urllib.parse.urlsplit(self.origin).netloc or
-            not hmac.compare_digest(auth, ("Bearer "+self.key).encode()) or
-            time.monotonic()>=self.expires or self.claimed):
-            raise web.HTTPForbidden()
-        self.claimed = True
-        try:
-            sdp = await asyncio.wait_for(request.text(),5)
-            voice = Voice(self.args.audio)
-            self.session = Session(Screen(self.args.display,self.args.width,self.args.mbps),voice)
-            sdp = await asyncio.wait_for(self.session.answer(sdp),12)
-            print("已配对。按 Ctrl+C 随时结束串流。",flush=True)
-            return web.Response(text=sdp,content_type="application/sdp")
-        except Exception as error:
-            self.done.set()
-            logging.error("Pairing failed: %s",type(error).__name__)
-            raise web.HTTPBadRequest() from None
 
     async def wait(self):
         while not self.done.is_set():
-            if self.session and self.session.finished.is_set():
+            if self.session and self.device and not self.auth.devices.known(self.device):
+                current=self.session
+                current.end()
+                await current.ws.close(code=1008)
+            if getattr(self.args,"once",False) and not self.session and time.monotonic()>=self.auth.expires:
                 break
-            if not self.claimed and time.monotonic()>=self.expires:
-                break
-            await asyncio.sleep(.1)
+            await asyncio.sleep(.3)
 
 async def tailscale(*args):
     p = await asyncio.create_subprocess_exec("tailscale",*args,stdout=asyncio.subprocess.PIPE)
@@ -299,6 +242,11 @@ async def tailscale(*args):
 
 
 async def run(options):
+    if options.revoke_all:
+        Devices(options.state_dir).revoke_all()
+        print("已撤销所有已配对手机。")
+        return
+    options.state_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
     if not (ROOT/".build/capture").is_file():
         raise RuntimeError("请先运行 ./run.sh")
     if options.audio == "blackhole":
@@ -307,6 +255,7 @@ async def run(options):
         blackhole(sounddevice)
     options.owner = None
     ctx = None
+    pin = ""
     address = "127.0.0.1"
     proxy = None
     port = options.port
@@ -320,6 +269,11 @@ async def run(options):
         if not options.owner:
             raise RuntimeError("无法验证 Tailscale 设备所有者")
         origin = f"https://{domains[0]}:{port}"
+    elif options.lan:
+        from lan import select_address, server_identity
+        address = select_address(options.lan)
+        ctx, pin = server_identity(address,options.state_dir)
+        origin = f"https://{address}:{port}"
     elif options.hostname:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.load_cert_chain(options.cert,options.key)
@@ -329,6 +283,8 @@ async def run(options):
         origin = f"http://127.0.0.1:{port}"
 
     host = Host(origin,options)
+    if options.standby:
+        host.auth.token=""
     runner = web.AppRunner(host.app(),access_log=None,shutdown_timeout=2)
     await runner.setup()
     loop = asyncio.get_running_loop()
@@ -345,12 +301,14 @@ async def run(options):
             await asyncio.sleep(1)
             if proxy.returncode is not None:
                 raise RuntimeError("临时 Tailscale HTTPS 服务启动失败")
-        url = origin+"/#"+host.key
-        print("DiveRelay · 五分钟内有效，仅限一次连接。请不要分享配对链接。")
+        url = origin+"/#"+host.auth.token+("."+pin if pin else "")
+        print("Skydive Mobile · 新设备扫码一次，5 分钟内有效。已配对手机可直接重连。")
         print("音频模式",options.audio," · 退出前请在 Mac 单独停止 Skydive 的监听。")
         if not options.tailnet and not ctx:
-            print("当前为 Mac 本机测试模式，手机请改用 --tailnet 或指定 HTTPS 证书。")
-        if sys.stdout.isatty():
+            print("当前只监听回环地址。Android USB 使用 adb reverse。")
+        if options.standby:
+            print("仅允许已配对手机重连。",flush=True)
+        elif sys.stdout.isatty():
             qr = qrcode.QRCode(border=2)
             qr.add_data(url)
             qr.make()
@@ -370,26 +328,33 @@ async def run(options):
             proxy.terminate()
             await proxy.wait()
         await runner.cleanup()
-        if host.session:
-            await host.session.close()
-        print("串流已结束。")
+        print("主机已退出。")
 
 
 def parse():
-    p = argparse.ArgumentParser(description="DiveRelay 手机预览与按住说话")
+    p = argparse.ArgumentParser(description="Skydive Mobile 手机预览与按住说话")
     p.add_argument("--audio",choices=("off","meter","blackhole"),default="meter")
     p.add_argument("--display",default="main")
     p.add_argument("--width",type=int,choices=(1280,1600,1920,2560,3024),default=1920)
     p.add_argument("--mbps",type=int,default=12)
     p.add_argument("--port",type=int,default=8443)
     p.add_argument("--pair-file",type=Path)
+    p.add_argument("--state-dir",type=Path,default=HOME)
+    p.add_argument("--revoke-all",action="store_true")
+    p.add_argument("--once",action="store_true",help="断开后退出主机")
+    p.add_argument("--standby",action="store_true",help="禁用新设备注册，仅接受已配对手机")
     group=p.add_mutually_exclusive_group()
     group.add_argument("--tailnet",action="store_true")
+    group.add_argument("--usb",action="store_true",help="仅监听本机回环地址，适合 ADB USB 调试")
     group.add_argument("--hostname")
+    group.add_argument("--lan",nargs="?",const="auto",metavar="IP",
+                       help="仅绑定本机局域网 IPv4，二维码包含临时证书指纹")
     p.add_argument("--bind",default="127.0.0.1")
     p.add_argument("--cert")
     p.add_argument("--key")
     args=p.parse_args()
+    if not (args.usb or args.hostname or args.lan or args.pair_file):
+        args.tailnet=True
     if args.hostname and not (args.cert and args.key):
         p.error("请提供 --cert 和 --key")
     if args.port<1024 or args.port>65535:

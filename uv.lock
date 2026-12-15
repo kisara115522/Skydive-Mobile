@@ -253,6 +253,7 @@ dependencies = [
     { name = "aiohttp" },
     { name = "aiortc" },
     { name = "cryptography" },
+    { name = "ifaddr" },
     { name = "qrcode" },
     { name = "sounddevice" },
 ]
@@ -262,6 +263,7 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.12,<4" },
     { name = "aiortc", specifier = ">=1.13,<2" },
     { name = "cryptography", specifier = ">=44" },
+    { name = "ifaddr", specifier = ">=0.2,<1" },
     { name = "qrcode", specifier = ">=8,<9" },
     { name = "sounddevice", specifier = ">=0.5,<0.7" },
 ]

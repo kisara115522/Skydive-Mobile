@@ -1,0 +1,180 @@
+"""Offline checks for audio gating and the actual HTTP/WebSocket boundary."""
+import asyncio
+import base64
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+import struct
+import types
+import unittest
+from unittest.mock import patch
+
+from aiohttp import WSMsgType, WSServerHandshakeError
+from aiohttp.test_utils import TestClient, TestServer
+
+from media import AUDIO, BH, FRAME, Screen, Voice, blackhole
+from relay import Host
+
+
+class VoiceTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 60.
+        self.v = Voice("meter", lambda: self.now)
+        self.tick = self.v.tick()
+        self.assertTrue(self.v.begin(7,self.tick))
+
+    def packet(self,n=0,press=7):
+        return AUDIO.pack(press,n,self.tick)+struct.pack("<h",1024)*FRAME
+
+    def test_replay(self):
+        self.assertFalse(self.v.feed(b""))
+        self.assertFalse(self.v.feed(self.packet(press=8)))
+        self.assertTrue(self.v.feed(self.packet(2)))
+        self.assertFalse(self.v.feed(self.packet(2)))
+        self.assertFalse(self.v.feed(self.packet(1)))
+        self.assertEqual(self.v.peak,1024)
+        self.v.mute()
+        self.assertFalse(self.v.feed(self.packet(3)))
+        self.assertFalse(self.v.begin(7,self.tick))
+        self.assertTrue(self.v.begin(8,self.tick))
+        self.assertFalse(self.v.feed(self.packet(4)))
+
+    def test_heartbeat(self):
+        self.now += .36
+        self.assertFalse(self.v.feed(self.packet()))
+        self.tick = self.v.tick()
+        self.v.keep(8,self.tick)
+        self.now += .1
+        self.v.tick()
+        self.assertEqual(self.v.id,0)
+        self.assertFalse(self.v.feed(self.packet()))
+
+    def test_meter_never_plays(self):
+        self.assertTrue(self.v.feed(self.packet()))
+        self.assertEqual(len(self.v.play),0)
+
+    def test_mono_to_stereo_low_watermark_and_mute(self):
+        self.v.stream = object()  # a sink without any physical device
+        for i in range(30):
+            self.v.feed(self.packet(i))
+        self.assertEqual(len(self.v.play),FRAME*4*3)
+        buf=bytearray(FRAME*4)
+        self.v.render(buf,FRAME,None,None)
+        self.assertEqual(buf,struct.pack("<hh",1024,1024)*FRAME)
+        self.v.mute()
+        self.v.render(buf,FRAME,None,None)
+        self.assertFalse(any(buf))
+        self.assertFalse(self.v.play)
+
+    def test_stall_flushes_old_audio(self):
+        self.v.stream = object()
+        self.v.feed(self.packet())
+        self.now += .09
+        buf=bytearray(FRAME*4)
+        self.v.render(buf,FRAME,None,None)
+        self.assertFalse(any(buf))
+        self.assertEqual(len(self.v.play),0)
+
+    def test_no_device_fallback(self):
+        def device(name):
+            return dict(name=name,max_output_channels=2,max_input_channels=2,hostapi=0)
+        for names in (["Speaker"],[BH,BH],[BH+" Copy"]):
+            sd=types.SimpleNamespace(query_devices=lambda:[device(n) for n in names],
+                  query_hostapis=lambda i:dict(name="Core Audio"),default=types.SimpleNamespace(device=[0,0]))
+            with self.assertRaises(RuntimeError):
+                blackhole(sd)
+
+    def test_crop_clamps_to_source(self):
+        s=Screen("main",1920,12)
+        s.crop(-.1,1.2,7)
+        self.assertEqual(s.rect,(.125,.875,4))
+        s.crop(0,0,float("nan"))
+        self.assertEqual(s.rect,(.125,.875,4))
+        s.crop(1,1,1)
+        self.assertEqual(s.rect,(.5,.5,1))
+
+
+class PairingTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        opts=types.SimpleNamespace(state_dir=None,display="main",width=1280,mbps=6,audio="meter",owner=None)
+        self.host=Host("",opts)
+        self.key=ec.generate_private_key(ec.SECP256R1())
+        self.pub=base64.b64encode(self.key.public_key().public_bytes(
+            serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)).decode()
+        self.client=TestClient(TestServer(self.host.app()))
+        await self.client.start_server()
+        self.host.origin=str(self.client.make_url("/")).rstrip("/")
+
+    async def asyncTearDown(self):
+        if self.host.session:
+            await self.host.session.close()
+        await self.client.close()
+
+    async def test_tailnet_authorization(self):
+        self.host.args.owner="owner@example.com"
+        self.assertEqual((await self.client.get("/")).status,403)
+        self.assertEqual((await self.client.get("/",headers={"Tailscale-User-Login":"owner@example.com"})).status,200)
+
+    async def connect(self,kind="enroll",token=None,key=None):
+        ws=await self.client.ws_connect("/stream",origin=self.host.origin)
+        await ws.send_json({"type":kind,"publicKey":self.pub,
+                            "token":self.host.auth.token if token is None else token})
+        msg=await ws.receive()
+        if msg.type==WSMsgType.CLOSE:
+            return ws,msg
+        challenge=msg.json()
+        signature=(key or self.key).sign(("DiveRelay/v1|"+challenge["nonce"]).encode(),
+                                         ec.ECDSA(hashes.SHA256()))
+        await ws.send_json({"type":"proof","signature":base64.b64encode(signature).decode()})
+        return ws,await ws.receive()
+
+    async def test_denied(self):
+        with self.assertRaises(WSServerHandshakeError):
+            await self.client.ws_connect("/stream",origin="https://wrong.example")
+        for kwargs in (dict(token="bad"),dict(kind="resume"),
+                        dict(key=ec.generate_private_key(ec.SECP256R1()))):
+            ws,msg=await self.connect(**kwargs)
+            self.assertEqual(msg.data,1008)
+            self.assertIsNone(self.host.session)
+        self.host.auth.expires=0
+        ws,msg=await self.connect()
+        self.assertEqual(msg.data,1008)
+
+    async def wait_idle(self):
+        async with asyncio.timeout(2):
+            while self.host.session:
+                await asyncio.sleep(.02)
+
+    async def test_enroll_resume_and_revoke(self):
+        async def idle(_):
+            await asyncio.Event().wait()
+        with patch.object(Screen,"recv",idle):
+            token=self.host.auth.token
+            ws,msg=await self.connect()
+            self.assertEqual(msg.json()["type"],"ready")
+            first=await ws.receive_json()
+            self.assertEqual(first["type"],"tick")
+            await ws.send_json(dict(type="down",press=1,beacon=first["beacon"]))
+            while (await ws.receive_json())["type"]!="gate":
+                pass
+            voice=self.host.session.voice
+            self.assertEqual(voice.id,1)
+            busy,reject=await self.connect("resume")
+            self.assertEqual(reject.data,1013)
+            await ws.close()
+            await self.wait_idle()
+            self.assertEqual(voice.id,0)
+            _,reject=await self.connect(token=token)
+            self.assertEqual(reject.data,1008)
+            self.host.auth.expires=0
+            ws,msg=await self.connect("resume")
+            self.assertEqual(msg.json()["type"],"ready")
+            self.assertEqual(self.host.session.voice.id,0)
+            await ws.close()
+            await self.wait_idle()
+            self.host.auth.devices.revoke_all()
+            _,msg=await self.connect("resume")
+            self.assertEqual(msg.data,1008)
+
+
+if __name__=="__main__":
+    unittest.main()

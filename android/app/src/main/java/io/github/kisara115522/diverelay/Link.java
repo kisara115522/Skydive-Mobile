@@ -6,7 +6,6 @@ import android.media.AudioRecord;
 import android.media.MediaRecorder;
 import android.os.SystemClock;
 import android.view.Surface;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -40,39 +39,30 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private long fpsTime=now(),lastKey=0;
     private volatile long first=now();
     private int fps, serial;
-    private String token;
-
+    private final Pairing pairing;
+    private boolean challenged,ready;
     static long now() {return SystemClock.elapsedRealtime();}
 
-    Link(String raw, Surface surface, UI ui) {
-        URI uri=URI.create(raw.trim());
-        String scheme=uri.getScheme();
-        String host=uri.getHost();
-        String path=uri.getRawPath();
-        if (host==null || uri.getUserInfo()!=null || uri.getRawQuery()!=null
-            || !(path.isEmpty()||path.equals("/")) || uri.getPort()<1 || uri.getPort()>65535
-            || !("https".equals(scheme) || ("http".equals(scheme) && "127.0.0.1".equals(host)))
-            || uri.getRawFragment()==null || !uri.getRawFragment().matches("[A-Za-z0-9_-]{32}"))
-            throw new IllegalArgumentException();
-        String origin=scheme+"://"+uri.getRawAuthority();
-        Request req=new Request.Builder().url(origin+"/stream").header("Origin",origin).build();
+    Link(Pairing pairing, Surface surface, UI ui) {
+        this.pairing=pairing;
+        OkHttpClient client=pairing.pin.isEmpty()?HTTP:LanIdentity.client(HTTP,pairing.uri,pairing.pin);
+        Request req=new Request.Builder().url(pairing.origin+"/stream").header("Origin",pairing.origin).build();
         this.ui=ui;
-        token=uri.getRawFragment();
         decoder=new Decoder(surface,this);
-        socket=HTTP.newWebSocket(req,this);
+        socket=client.newWebSocket(req,this);
         timer.scheduleWithFixedDelay(()->{
             long gap=now()-last;
             if (gap>450) release();
-            if (gap>(beacon==0?12000:2200)) fail("连接超时，请重新配对");
+            if (gap>(beacon==0?12000:2200)) fail("连接超时，请确认 Mac 在线");
         },100,100,TimeUnit.MILLISECONDS);
     }
     @Override public void onOpen(WebSocket ws,Response r) {
-        if (!closed) ws.send(token);
-        token=null;
+        try {if (!closed) ws.send(pairing.hello());}
+        catch (Exception e) {fail("设备密钥不可用，请重新扫码");}
     }
     @Override public void onMessage(WebSocket ws,ByteString packet) {
         if (closed) return;
-        if (packet.size()<14 || packet.size()>10_000_000) {fail("视频包格式异常");return;}
+        if (!ready || packet.size()<14 || packet.size()>10_000_000) {fail("视频包格式异常");return;}
         byte[] data=packet.toByteArray();
         long seq=ByteBuffer.wrap(data).getInt() & 0xffffffffL;
         decoder.enqueue(data,()->ws.send("ack:"+seq));
@@ -81,7 +71,19 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         if (closed) return;
         try {
             JSONObject j=new JSONObject(s);
-            switch(j.getString("type")) {
+            String type=j.getString("type");
+            if (!ready) {
+                if (!challenged && type.equals("challenge")) {
+                    challenged=true;
+                    ws.send(pairing.sign(j.getString("nonce")));
+                } else if (challenged && type.equals("ready")) {
+                    pairing.ready();
+                    ready=true;
+                    first=last=now();
+                } else fail("身份验证失败");
+                return;
+            }
+            switch(type) {
                 case "tick":
                     last=now();
                     beacon=j.getInt("beacon");
@@ -106,11 +108,16 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     }
 
     @Override public void onFailure(WebSocket ws,Throwable error,Response response) {
-        fail(response!=null && response.code()==403?"配对码已使用或设备不匹配":"无法连接，请检查网络、证书与 Mac 服务");
+        String issue = error instanceof javax.net.ssl.SSLException ? "证书验证失败，请从 Mac 重新扫码" :
+            error instanceof java.net.ConnectException ? "无法到达 Mac，请检查网络和主机端口" :
+            "无法连接，请检查网络和 Mac 服务";
+        android.util.Log.i("SkydiveMobile","transport: "+error.getClass().getSimpleName()
+            +" cause="+(error.getCause()==null?"none":error.getCause().getClass().getSimpleName()));
+        fail(response!=null && response.code()==403?"配对码已使用或设备不匹配":issue);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
         ws.close(code,null);
-        fail(code==1008?"配对链接已过期或无效":"Mac 已断开");
+        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":"Mac 已断开");
     }
     @Override public void onClosed(WebSocket ws,int code,String reason) {fail("连接已结束");}
     @Override public void size(int w,int h) {ui.size(w,h);}
@@ -167,6 +174,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         closed=true;
         release();
         timer.shutdownNow();
+        pairing.close();
         decoder.close();
         if (socket!=null) {
             socket.send("{\"type\":\"close\"}");

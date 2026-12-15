@@ -20,7 +20,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
-        controller.disconnect("已停止接收画面。请在 Mac 确认 Skydive 已停止监听。")
+        controller.background()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
