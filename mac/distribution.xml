@@ -13,6 +13,6 @@
   <choice id="mic" title="Skydive Mobile Mic" start_selected="true" description="将手机语音传入 Mac。仅观看屏幕或测音时可取消勾选。">
     <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver"/>
   </choice>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.1">host.pkg</pkg-ref>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.1">mic.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.2">host.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.2">mic.pkg</pkg-ref>
 </installer-gui-script>

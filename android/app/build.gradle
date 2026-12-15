@@ -8,8 +8,8 @@ android {
         minSdk 29
         testInstrumentationRunner "io.github.kisara115522.diverelay.LoginInstrument"
         targetSdk 36
-        versionCode 5
-        versionName '0.4.1'
+        versionCode 6
+        versionName '0.4.2'
     }
     sourceSets.main.assets.srcDir("build/generated/loginAssets")
     compileOptions {
