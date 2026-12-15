@@ -70,6 +70,11 @@ enum Sky {
             return signed(url,bundleID)
         }
     }
+    static var panelVisible: Bool {
+        guard let app=running else {return false}
+        return hasWindow(app.processIdentifier)
+    }
+
     static func launch() async -> (Bool,String) {
         let existing=running
         var urls: [URL] = []
@@ -91,7 +96,10 @@ enum Sky {
         config.activates=true
         do {
             let app=try await NSWorkspace.shared.openApplication(at:url,configuration:config)
-            try? await Task.sleep(nanoseconds:500_000_000)
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                if app.isTerminated || hasWindow(app.processIdentifier) {break}
+            }
             guard !app.isTerminated else {return (false,"Skydive 已退出，请检查 Mac 上的 ChatGPT。")}
             let visible=hasWindow(app.processIdentifier)
             return (visible,visible ? "Skydive 窗口已出现，请确认语音状态。":"Skydive 进程已启动，尚未确认窗口。请查看 Mac 画面。")
@@ -106,7 +114,7 @@ enum Sky {
     }
 
     // Only a unique, visible and explicitly labelled button in the signed Skydive app.
-    // Never fall back to global keystrokes or coordinates.
+    // Voice controls never fall back to global keystrokes or coordinates.
     private static let startNames = Set(["start voice mode","start voice","start listening",
         "start voice connection","开始语音","开启语音模式","开始监听","开始语音对话","启动语音模式"])
     private static let endNames = Set(["end voice connection","end voice mode","end voice",

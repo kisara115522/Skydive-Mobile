@@ -251,8 +251,13 @@ final class HostModel: ObservableObject {
             respond((false,"Mac 未允许操作，或画面还未就绪。"));return
         }
         guard !commandBusy else {respond((false,"请等待上一项操作结束。"));return}
-        if action=="listen" && (mode != "mobile" || AudioDevices.current != AudioDevices.micUID) {
-            respond((false,"请先在 Mac 启用并选择 Skydive Mobile Mic，避免录到环境声。"));return
+        if action=="listen" {
+            guard mode=="mobile" else {
+                respond((false,"请停止 Mac 主机，在「手机声音」选择「手机麦克风」后重新启动主机。"));return
+            }
+            guard AudioDevices.current==AudioDevices.micUID else {
+                respond((false,"请在 Mac 主机点「将 Mac 声音输入切换到手机」。"));return
+            }
         }
         commandBusy=true
         Task {
@@ -261,7 +266,16 @@ final class HostModel: ObservableObject {
             if request != nil && (startingID != id || !online || active != device || !allowActions) {return}
             switch action {
             case "open": respond(await Sky.launch())
-            case "listen","end": respond(await Sky.voice(start:action=="listen"))
+            case "listen","end":
+                if action=="listen", !Sky.panelVisible {
+                    let result=await Sky.launch()
+                    guard result.0 else {respond(result);return}
+                    guard startingID==id, online, active==device, !locked, !asleep,
+                          streaming, allowActions, AudioDevices.current==AudioDevices.micUID else {
+                        respond((false,"连接或输入设备已变化，请重新确认。"));return
+                    }
+                }
+                respond(await Sky.voice(start:action=="listen"))
             default: respond((false,"不支持此操作。"))
             }
         }
