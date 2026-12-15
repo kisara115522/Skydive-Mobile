@@ -270,7 +270,38 @@ class Host:
             return web.json_response({"app":"Skydive Mobile","version":1})
         app.router.add_get("/",health)
         app.router.add_get("/stream",self.socket)
+        app.router.add_get("/desktop-status",self.socket)
         return app
+
+    async def desktop_status(self, ws, pub, method):
+        """Liveness for the paired login UI. No desktop traffic or passwords."""
+        if (method!="resume" or not self.tailnet or not self.tailnet_ip
+                or not self.check_lock(force=True) or not self.auth.devices.known(pub)
+                or not await asyncio.to_thread(mac_session.sharing_enabled)
+                or not self.check_lock(force=True)):
+            await ws.close(code=1008)
+            return ws
+        try:
+            seq=0
+            layout=mac_session.display_layout(self.args.display)
+            while not ws.closed and not self.done.is_set():
+                if not self.auth.devices.known(pub) or (self.device and self.device!=pub):
+                    break
+                seq+=1
+                status=dict(type="desktop",sequence=seq,tailnetIPv4=self.tailnet_ip,
+                            locked=self.check_lock(force=True))
+                if seq==1 and layout:
+                    status["displays"]=layout
+                await asyncio.wait_for(ws.send_json(status),2)
+                msg=await ws.receive(timeout=4)
+                if msg.type != web.WSMsgType.TEXT or msg.data != f"ack:{seq}":
+                    break
+                await asyncio.sleep(.8)
+        except (TimeoutError, ConnectionError):
+            pass
+        finally:
+            await ws.close(code=1008)
+        return ws
 
     async def socket(self,request):
         if (request.headers.get("Origin")!=self.origin or
@@ -284,6 +315,8 @@ class Host:
             await ws.close(code=1008)
             return ws
         pub,method=proof
+        if request.path=="/desktop-status":
+            return await self.desktop_status(ws,pub,method)
         if self.check_lock(force=True):
             if method != "resume" or not self.auth.devices.known(pub):
                 await ws.close(code=1008)

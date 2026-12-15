@@ -18,10 +18,10 @@ struct MacLock: Equatable {
     }
 
     var description: String {
-        if sharing == false { return "请先在 Mac 开启屏幕共享，仅允许自己的账户。" }
-        if tailnet == false { return "请在 Mac 上登录，然后检查并重连。" }
-        if sharing == true { return "画面和送音已停止。请登录 Mac 后重新连接。" }
-        return "屏幕共享状态未知，请先在 Mac 上确认。"
+        if sharing == false { return tr("请先在 Mac 开启屏幕共享，仅允许自己的账户。") }
+        if tailnet == false { return tr("请在 Mac 上登录，然后检查并重连。") }
+        if sharing == true { return tr("画面和送音已停止。请登录 Mac 后重新连接。") }
+        return tr("屏幕共享状态未知，请先在 Mac 上确认。")
     }
 }
 

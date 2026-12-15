@@ -8,8 +8,8 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: io.github.kisara115522.DiveRelay
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.4.0"
-    CURRENT_PROJECT_VERSION: 4
+    MARKETING_VERSION: "0.4.3"
+    CURRENT_PROJECT_VERSION: 8
     SUPPORTS_MACCATALYST: NO
     GENERATE_INFOPLIST_FILE: NO
 targets:
@@ -18,6 +18,7 @@ targets:
     platform: iOS
     sources:
       - path: DiveRelay
+      - path: ../shared/Language.swift
       - path: ../shared/login/Viewer.html
         buildPhase: resources
       - path: ../shared/guide
@@ -33,6 +34,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        LSApplicationQueriesSchemes: [screens]
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

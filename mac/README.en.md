@@ -4,17 +4,17 @@
 
 Use the Mac menu bar to choose a display, manage paired phones and route Android audio into Skydive.
 
-**Reading the controls.** The pictures below are English reference views. The v0.4.1 apps display controls in Chinese. The four tabs across the top of the Mac panel are **Host**, **Phones**, **Remote Login** and **Settings**, from left to right. Click **Setup Guide** near the lower right to revisit setup.
+**Language.** Use the globe at the top of the Mac panel to select English, Simplified Chinese or System Default. The guide and controls update immediately.
 
 ## Install and pair
 
 Use an Apple silicon Mac running macOS 14 or later and a phone running Android 10 or later. **iOS is coming soon.**
 
-1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
+1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
 2. Keep **Skydive Mobile Mic** selected to use the phone as a microphone. Approve installation with an administrator account. You can open the app immediately, without restarting your Mac. For viewing or audio metering only, deselect the microphone under **Customize**.
 3. Open **Applications → Skydive Mobile**. In the first guide screen, click **Allow Screen Recording** on the left. Enable Skydive Mobile in **Privacy & Security → Screen & System Audio Recording**. If macOS prompts you, quit and reopen just the app, then click **Check Again**.
 4. Choose a network and display, then select **Meter** for phone audio. Click **Start Host**. When the host is ready, click **Add Phone** on the left.
-5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.1/Skydive-Mobile-0.4.1-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
+5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
 
 <p align="center">
   <img src="../assets/en/host.png" width="365" alt="Host tab with display and audio choices below Start Host">
@@ -75,7 +75,7 @@ Open [ChatGPT for Mac](https://chatgpt.com/download/), sign in and select [Skydi
 1. Check your global shortcut assignments on the Mac. On Android, tap the picture and open the **Skydive** menu at the upper left. Choose **Start Listening**, the second item. The host sends Option + Space once.
 2. When the Skydive panel shows that it is listening, hold the talk button and speak. Release it to mute the phone.
 3. Choose **End Listening**, the third item. The host sends Shift + Command + Period once. Check the panel and use the waveform button to stop listening manually if needed. Use **Stop** in Skydive to cancel a running action.
-4. **Confirm that listening has ended before stopping the host.** If the host switched your input, it tries to restore the previous device when stopped. You can also choose **Settings → Restore Input**.
+4. **Confirm that listening has ended before stopping the host.** The virtual microphone stays selected until you confirm that listening has ended and choose to restore the previous input. You can also choose **Settings → Restore Input**.
 
 ## Sign in to a locked Mac
 
@@ -107,10 +107,10 @@ For a lost phone, revoke that device on the Mac. **Revoke All** requires every p
 
 ## Build from source
 
-Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.1 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.1) to match the release.
+Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.3 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3) to match the release.
 
 ```sh
-git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 ```

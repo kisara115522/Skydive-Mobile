@@ -72,3 +72,44 @@ def sharing_enabled():
         return result.returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def relative_displays(displays, selected):
+    """Return rectangles in the combined desktop, preferred display first."""
+    if selected not in displays or not 1 < len(displays) <= 8:
+        return []
+    rectangles = list(dict.fromkeys([displays[selected], *displays.values()]))
+    if len(rectangles) < 2 or any(w <= 0 or h <= 0 for x, y, w, h in rectangles):
+        return []
+    left = min(r[0] for r in rectangles)
+    top = min(r[1] for r in rectangles)
+    return [[x-left, y-top, w, h] for x, y, w, h in rectangles]
+
+
+def display_layout(selected):
+    """Only geometry, no names, serials, window data or screen pixels."""
+    if sys.platform != "darwin":
+        return []
+    from ctypes import POINTER, Structure, byref, c_double, c_int
+
+    class Bounds(Structure):
+        _fields_ = [(name, c_double) for name in ("x", "y", "w", "h")]
+
+    try:
+        cg = CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+        cg.CGGetActiveDisplayList.argtypes = [c_uint32, POINTER(c_uint32), POINTER(c_uint32)]
+        cg.CGGetActiveDisplayList.restype = c_int
+        cg.CGDisplayBounds.argtypes = [c_uint32]
+        cg.CGDisplayBounds.restype = Bounds
+        cg.CGMainDisplayID.restype = c_uint32
+        ids, count = (c_uint32 * 9)(), c_uint32()
+        if cg.CGGetActiveDisplayList(len(ids), ids, byref(count)) != 0:
+            return []
+        target = cg.CGMainDisplayID() if selected == "main" else int(selected)
+        screens = {}
+        for display in ids[:count.value]:
+            b = cg.CGDisplayBounds(display)
+            screens[display] = tuple(round(n) for n in (b.x, b.y, b.w, b.h))
+        return relative_displays(screens, target)
+    except (OSError, AttributeError, ValueError, TypeError):
+        return []

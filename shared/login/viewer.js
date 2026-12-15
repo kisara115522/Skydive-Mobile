@@ -3,12 +3,40 @@
 import RFB from '@novnc/novnc';
 import {initLogging} from './node_modules/@novnc/novnc/core/util/logging.js';
 import {encodings} from './node_modules/@novnc/novnc/core/encodings.js';
+import {monitors} from './displays.mjs';
 initLogging("none");
 
 const el = id => document.getElementById(id);
+let english=false;
+function setLanguage(value) {
+    if(session || closed)return;
+    english=value==='en';
+    document.documentElement.lang=english?'en':'zh-Hans';
+    const label=(cn,en)=>english?en:cn;
+    document.title=label('Mac 屏幕共享','Mac Screen Sharing');
+    el('waiting').querySelector('h1').textContent=label('连接屏幕共享','Connecting to Screen Sharing');
+    el('waiting').querySelector('p').textContent=label('正在与已配对的 Mac 建立连接…','Connecting to your paired Mac…');
+    el('login').querySelector('h1').textContent=label('登录这台 Mac','Sign in to your Mac');
+    el('login').querySelector('p').textContent=label('使用正在运行 Skydive 的本地 Mac 用户。凭据仅用于本次系统认证。','Use the Mac account running Skydive. Credentials are used only for this sign-in.');
+    el('account').parentElement.firstChild.nodeValue=label('Mac 账户名称','Mac account name');
+    el('pass').parentElement.firstChild.nodeValue=label('登录密码','Password');
+    el('submit').textContent=label('登录 Mac','Sign In');
+    el('keyboard').textContent=label('键盘','Keys');
+    el('screen').textContent=label('切换屏幕','Display');
+    el('scale').textContent=label('原尺寸','1:1');
+    el('resume').textContent=label('切回高清','Resume HD');
+    el('keys').setAttribute('aria-label',label('向当前 Mac 登录窗口键入','Type in the Mac sign-in window'));
+    el('keys').placeholder=label('先轻点远端输入框','Select a Mac text field first');
+    el('backspace').textContent=label('退格','Delete');
+    el('enter').textContent=label('回车','Return');
+    document.body.style.visibility='visible';
+}
+
 const ios=window.webkit?.messageHandlers?.skydive;
 let port=null, session=null, closed=false, authenticated=false, hidden=false, submitted=false;
-let pendingLogin=false, handoffTimer=null;
+let pendingLogin=false, handoffTimer=null, locked=null;
+let hostDisplays=null, chosen=0;
+
 const send=s=>{
     if(ios) ios.postMessage(s);
     else if(port) port.postMessage(s);
@@ -50,6 +78,45 @@ const channel={
 // to classic VNC, guest access, or anonymous RFB, even on older protocol versions.
 const ARD=30;
 class MacSession extends RFB {
+    _handleExtendedDesktopSize() {
+        const sock=this._sock;
+        if(!sock.rQwait('displays',4)) {
+            const count=sock.rQpeek8(), size=4+count*16;
+            if(count<=8 && !sock.rQwait('display list',size)) {
+                const bytes=sock.rQpeekBytes(size);
+                const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+                this.remoteDisplays=Array.from({length:count},(_,i)=>
+                    [8,10,12,14].map(offset=>data.getUint16(16*i+offset)));
+            }
+        }
+        const done=super._handleExtendedDesktopSize();
+        if(done)this.fitMonitor();
+        return done;
+    }
+    screens() {
+        return monitors(hostDisplays,this.remoteDisplays,this._fbWidth,this._fbHeight);
+    }
+    _updateClip() {
+        const screens=this.screens();
+        el('screen').hidden=screens.length<2;
+        if(chosen>screens.length)chosen=0;
+        el('screen').textContent=chosen===screens.length?(english?'All':'全部屏幕'):(english?'Display ':'屏幕 ')+(chosen+1)+'/'+screens.length;
+        const display=this._display;
+        if(!display || !screens[chosen] || !this.scaleViewport)return super._updateClip();
+        const [x,y,w,h]=screens[chosen];
+        // Use the viewer's own viewport, scale and input mapping. Leave the
+        // actual framebuffer intact; no image copy and no remote resizing.
+        display.clipViewport=true;
+        display.viewportChangeSize(w,h);
+        display.viewportChangePos(x-display._viewportLoc.x,y-display._viewportLoc.y);
+        this._setClippingViewport(true);
+    }
+    fitMonitor() {
+        if(!this._display || !this._fbWidth)return;
+        this._updateClip();
+        this._updateScale();
+    }
+
     _isSupportedSecurityType(type) {return type===ARD && super._isSupportedSecurityType(type);}
     _negotiateSecurity() {
         if (this._rfbVersion < 3.7) {finish('unsupported');return false;}
@@ -107,9 +174,11 @@ function open() {
         el('waiting').hidden=el('login').hidden=true;
         el('desktop').hidden=false;
         send("authenticated");
-        // Check once after macOS has had time to attach the original desktop.
-        // Any touch cancels this check so a second login window stays usable.
-        handoffTimer=setTimeout(checkDesktop,1250);
+        session.fitMonitor();
+        // On older hosts, retain the initial one-shot check. Current hosts
+        // notify us when macOS unlocks, even after a second login prompt.
+        if(locked===false)checkDesktop();
+        else if(locked===null)handoffTimer=setTimeout(checkDesktop,1250);
     });
     session.addEventListener("disconnect",()=>finish(authenticated?'closed':'failure'));
     session.addEventListener("securityfailure",()=>finish("failure"));
@@ -126,9 +195,28 @@ function view(visible) {
 }
 function receive(value) {
     if(closed || typeof value!=='string')return;
-    if(value==="open")open();
+    if(value==="language:en" || value==="language:zh")setLanguage(value.slice(9));
+    else if(value==="open")open();
     else if(value==="close")finish("closed");
-    else if(value==="show"||value==="hide")view(value==="show");
+    else if(value==="check")checkDesktop();
+    else if(value.startsWith("status:")) {
+        const status=JSON.parse(value.slice(7));
+        if(Array.isArray(status.displays)){
+            hostDisplays=status.displays;
+            chosen=0;
+            if(authenticated)session.fitMonitor();
+        }
+        if(typeof status.locked==="boolean"){
+            clearTimeout(handoffTimer);
+            const unlocked=locked!==false && !status.locked;
+            locked=status.locked;
+            if(unlocked)checkDesktop();
+        }
+    }
+    else if(value==="show"||value==="hide"){
+        if(value==="show" && locked!==null)locked=true;
+        view(value==="show");
+    }
     else if(value.startsWith("data:") && session) {
         const raw=atob(value.slice(5));
         const b=Uint8Array.from(raw,c=>c.charCodeAt(0));
@@ -142,7 +230,7 @@ el('submit').onclick=()=>{
     const user=el('account').value.trim(),pass=el('pass').value;
     const valid=str=>str.length>0 && !str.includes('\0') && new TextEncoder().encode(str).length<=63;
     if(!valid(user)||!valid(pass)){
-        el('hint').textContent='请检查账户和密码。此认证方式每项最多 63 个 UTF-8 字节。';
+        el('hint').textContent=english?'Enter your account and password. Each field supports up to 63 UTF-8 bytes.':'请检查账户和密码。此认证方式每项最多 63 个 UTF-8 字节。';
         return;
     }
     submitted=true;
@@ -151,8 +239,8 @@ el('submit').onclick=()=>{
     el('account').value=el('pass').value='';
     el('login').hidden=true;
     el('waiting').hidden=false;
-    el('waiting').querySelector('h1').textContent="正在验证";
-    el('waiting').querySelector('p').textContent="等待 Mac 确认…";
+    el('waiting').querySelector('h1').textContent=english?"Signing in":"正在验证";
+    el('waiting').querySelector('p').textContent=english?"Waiting for the Mac…":"等待 Mac 确认…";
     session.sendCredentials({username:user,password:pass});
 };
 function checkDesktop() {
@@ -161,12 +249,22 @@ function checkDesktop() {
 }
 el('desktop').addEventListener('pointerdown',()=>clearTimeout(handoffTimer),true);
 el('resume').onclick=checkDesktop;
+el('screen').onclick=()=>{
+    if(!session || !authenticated || hidden)return;
+    const screens=session.screens();
+    chosen=(chosen+1)%(screens.length+1);
+    session.dragViewport=false;
+    session.clipViewport=false;
+    session.scaleViewport=true;
+    el('scale').textContent=english?'1:1':'原尺寸';
+    session.fitMonitor();
+};
 el('scale').onclick=()=>{
     const scale=!session.scaleViewport;
     session.scaleViewport=scale;
     session.clipViewport=!scale;
     session.dragViewport=!scale;
-    el('scale').textContent=scale?"原尺寸":"全景";
+    el('scale').textContent=scale?(english?"1:1":"原尺寸"):(english?"Fit":"适应窗口");
 };
 el('keyboard').onclick=()=>{
     el('keybox').hidden=!el('keybox').hidden;

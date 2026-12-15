@@ -13,7 +13,7 @@
 1. Mac 安装 [Xcode](https://developer.apple.com/xcode/)。在终端克隆应用源码分支，打开 iPhone 工程。
 
    ```sh
-   git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
+   git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
    cd Skydive-Mobile
    open ios/DiveRelay.xcodeproj
    ```
@@ -74,7 +74,7 @@
 
 1. iPhone 点「连接 Mac」。看到锁屏提示后，点「远程登录」，核对主机名称，选择「在 App 内登录」。
 2. 使用运行 Skydive 的 Mac 用户登录，选择原来的桌面。若仍显示锁屏窗口，在共享画面完成解锁。
-3. App 会检查一次高清画面，也可手动点「检查并切回高清」。切回后，屏幕共享保持只读，断开或切到后台会关闭这次会话。
+3. App 会检查一次高清画面，也可手动点「切回高清」。切回后，屏幕共享保持只读，断开或切到后台会关闭这次会话。
 
 **使用 Screens 5** · 在「远程登录」点「复制已配对地址」，到 [Screens 5](https://help.edovia.com/en/screens-5/features/url-schemes) 用相同的主机名和「Mac 用户」认证保存连接。然后在「远程登录」点「打开 Screens 5」，用相同账户登录，再回来点「检查并重连」。
 
@@ -83,7 +83,7 @@
 
 配对成功后，iPhone 将主机地址、局域网证书指纹和 P-256 签名私钥保存在本机钥匙串。每次重连都会签署新的挑战。局域网只对本次连接匹配二维码中的证书指纹，Tailscale 使用系统证书校验。
 
-AVSampleBufferDisplayLayer 显示 H.264 视频，AVAudioEngine 将手机音频转换为 48 kHz 单声道 PCM。内置登录通过非持久化 WKWebView 加载[离线组件](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.1/shared/login)，仅连接已配对 Mac 的 Tailscale 私网地址和屏幕共享端口 5900。Mac 用户认证直接交给系统屏幕共享服务，登录资料只用于当前会话。
+AVSampleBufferDisplayLayer 显示 H.264 视频，AVAudioEngine 将手机音频转换为 48 kHz 单声道 PCM。内置登录通过非持久化 WKWebView 加载[离线组件](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3/shared/login)，仅连接已配对 Mac 的 Tailscale 私网地址和屏幕共享端口 5900。Mac 用户认证直接交给系统屏幕共享服务，登录资料只用于当前会话。
 
 保留完整仓库目录，Xcode 会打包内置资源。选择 iPhone 模拟器，按 ⌘U 测试。需要运行合成画面和音频回环时，准备 iOS 17.4 或更新的模拟器、FFmpeg 和 uv，在仓库根目录启动测试服务，再运行测试。
 

@@ -8,8 +8,12 @@ The experimental phone clients ship the same self-contained `Viewer.html`. The A
 - A user action opens the built-in viewer. Native code validates all DNS results as Tailscale private addresses, then opens one TCP connection to a validated numeric address on port 5900. Do not publish Screen Sharing on the internet. Enable only your own user and restrict network access independently.
 - The viewer accepts Apple Remote Desktop user authentication only. The local page takes the credentials in memory for the current attempt. The RFB library handles the authentication exchange directly with macOS. Credentials are not stored as app settings or added to the host pairing protocol. The transport runs through Tailscale. This is separate from the WSS video connection.
 - The page cannot fetch remote scripts or initiate network requests. It uses a fixed message channel, disables clipboard exchange, and never requests or receives the WSS pairing secret. Authentication errors terminate the attempt. There is no retry loop for a login.
-- Once after authentication or when the user requests HD playback, the viewer stops sending input and requesting new frames. A failed recheck can return to the shared desktop. A successful handoff leaves the read-only session connected to avoid immediately relocking the Mac. Backgrounding or explicitly disconnecting closes it.
+- Once after authentication or when the user requests HD playback, the viewer stops sending input and requesting new frames. Only a fresh lock notification from the same paired peer can return to the shared desktop. A timeout, a lost pairing or a network failure closes the login session. A successful handoff leaves the read-only session connected to avoid immediately relocking the Mac. Backgrounding or explicitly disconnecting closes it.
 - A locked screen, switching users, and FileVault preboot are different states. Test from a physical device before relying on the app. No real Mac password is used in the automated tests.
+
+A separate authenticated status connection checks the existing pairing before the login view can contact the Mac and monitors it until the view closes. The status connection transports only pairing proofs and status acknowledgments. Its four-second watchdog closes the in-app viewer when the Mac host goes offline. External viewers have independent sessions.
+
+The build plugin in `build.mjs` disables the optional WebCodecs H.264 startup check in noVNC’s `core/util/browser.js`. Some Android WebViews leave the probe pending and block the local account page. The native HD decoder is independent. The pinned upstream source and the build-time change are included in the rebuild instructions below.
 
 ## Rebuild
 

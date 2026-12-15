@@ -96,7 +96,9 @@ final class LoginCanvas extends WebView {
             port=pair[0];
             port.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
                 @Override public void onMessage(WebMessagePort p,WebMessage msg) {
-                    if(!disposed && p==port && msg.getData()!=null)receiver.accept(msg.getData());
+                    if(disposed || p!=port || msg.getData()==null)return;
+                    if("ready".equals(msg.getData()))deliver(Language.english()?"language:en":"language:zh");
+                    receiver.accept(msg.getData());
                 }
             });
             postWebMessage(new WebMessage("skydive-port",new WebMessagePort[]{pair[1]}),LOCAL);

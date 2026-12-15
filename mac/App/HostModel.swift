@@ -39,11 +39,20 @@ final class HostModel: ObservableObject {
     private var handle: FileHandle?
     private var startingID=UUID()
     private var commandBusy=false
+    private var restoreAfterStop=false
+    var savedInput:Bool {defaults.string(forKey:"previousInput") != nil}
     private var wasRunning=false
     @Published private(set) var locked=false
     @Published private(set) var sharingDetected=false
     @Published private(set) var checkedSharing=false
     private var asleep=false
+    @Published var language=AppLanguage.selection {
+        didSet {
+            AppLanguage.choose(language)
+            languageChanged?()
+        }
+    }
+    var languageChanged:(()->Void)?
     var visiblePage=0 {
         didSet {
             if let request=PermissionReturn.pending(), request.page != visiblePage {PermissionReturn.clear()}
@@ -103,12 +112,12 @@ final class HostModel: ObservableObject {
     }
 
     func openSharingSettings() {
-        openSettings("com.apple.Sharing-Settings.extension",path:"通用 → 共享")
+        openSettings("com.apple.Sharing-Settings.extension",path:tr("通用 → 共享"))
     }
 
     func openSettings(_ pane:String,path:String) {
         guard let url=URL(string:"x-apple.systempreferences:"+pane), NSWorkspace.shared.open(url) else {
-            error="打开系统设置，选择「"+path+"」。"
+            error=tr("打开系统设置，选择")+path
             return
         }
     }
@@ -121,7 +130,7 @@ final class HostModel: ObservableObject {
             if SMAppService.mainApp.status == .requiresApproval {
                 SMAppService.openSystemSettingsLoginItems()
             }
-        } catch {self.error="请先将应用安装到“应用程序”，再到登录项中允许启动。"}
+        } catch {self.error=tr("请先将应用安装到“应用程序”，再到登录项中允许启动。")}
     }
 
     func startOnLogin() {
@@ -147,24 +156,30 @@ final class HostModel: ObservableObject {
     }
 
     func changeInput() {
-        guard let old=AudioDevices.current else {error="无法读取当前输入设备。";return}
+        guard let old=AudioDevices.current else {error=tr("无法读取当前输入设备。");return}
         if old==AudioDevices.micUID {refresh();return}
-        guard hasMic,AudioDevices.select(AudioDevices.micUID) else {error="手机麦克风不可用，请检查驱动。";return}
+        guard hasMic,AudioDevices.select(AudioDevices.micUID) else {error=tr("手机麦克风不可用，请检查驱动。");return}
         defaults.set(old,forKey:"previousInput")
         Task {
             try? await Task.sleep(nanoseconds:300_000_000)
             refresh()
-            if started && !usingMic {error="Mac 未切换到手机麦克风，请在系统设置中检查输入。"}
+            if started && !usingMic {error=tr("Mac 未切换到手机麦克风，请在系统设置中检查输入。")}
         }
     }
 
-    func restoreInput() {
-        guard let old=defaults.string(forKey:"previousInput") else{return}
-        if AudioDevices.current==AudioDevices.micUID && !AudioDevices.select(old) {
-            error="原输入设备不可用，请手动检查 Mac 声音设置。"
+    func restoreInput(confirmed:Bool) {
+        guard !started,let old=defaults.string(forKey:"previousInput") else {return}
+        guard let current=AudioDevices.current else {error=tr("请检查 Mac 声音输入设备。");return}
+        if current==AudioDevices.micUID && (!confirmed || locked || asleep) {
+            note=tr("已保留手机麦克风。确认 Skydive 结束监听后，可在设置中恢复原输入。")
+            return
+        }
+        if current==AudioDevices.micUID && !AudioDevices.select(old) {
+            error=tr("原输入设备不可用，请手动检查 Mac 声音设置。")
             return
         }
         defaults.removeObject(forKey:"previousInput")
+        note=""
         refresh()
     }
 
@@ -172,10 +187,10 @@ final class HostModel: ObservableObject {
         guard !started else {return}
         refresh()
         error="";note=""
-        guard !asleep else {error="请先唤醒这台 Mac。";return}
-        guard readyForScreen else {error="请先允许屏幕录制，并按系统提示重新打开应用。";return}
-        guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。";return}
-        guard currentScreen=="main" || screens[currentScreen] != nil else {error="所选显示器已断开，请重新选择。";return}
+        guard !asleep else {error=tr("请先唤醒这台 Mac。");return}
+        guard readyForScreen else {error=tr("请先允许屏幕录制，并按系统提示重新打开应用。");return}
+        guard mode != "mobile" || hasMic else {error=tr("未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。");return}
+        guard currentScreen=="main" || screens[currentScreen] != nil else {error=tr("所选显示器已断开，请重新选择。");return}
         let process=Process()
         process.executableURL=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RelayHost.app/Contents/MacOS/RelayHost")
         let bitrate=width>=2560 ? 20 : width==1280 ? 6 : 12
@@ -191,7 +206,7 @@ final class HostModel: ObservableObject {
         process.standardError=FileHandle.nullDevice
         let id=UUID()
         startingID=id
-        do {try process.run()} catch {self.error="主机启动失败，请重新安装完整应用。";return}
+        do {try process.run()} catch {self.error=tr("主机启动失败，请重新安装完整应用。");return}
         try? output.fileHandleForWriting.close()
         try? controls.fileHandleForReading.close()
         child=process
@@ -216,8 +231,8 @@ final class HostModel: ObservableObject {
         Task {
             try? await Task.sleep(nanoseconds:15_000_000_000)
             guard id==startingID && phase == .starting else{return}
-            self.error=network=="tailnet" ? "主机启动超时。请检查 Tailscale 和 HTTPS 设置。" :
-                "主机启动超时。请检查本地网络权限和 8443 端口。"
+            self.error=network=="tailnet" ? tr("主机启动超时。请检查 Tailscale 和 HTTPS 设置。") :
+                tr("主机启动超时。请检查本地网络权限和 8443 端口。")
             stop()
         }
     }
@@ -243,8 +258,8 @@ final class HostModel: ObservableObject {
             devices=m["devices"] as? [String] ?? []
             speaking=m["speaking"] as? Bool ?? false
             streaming=m["streaming"] as? Bool ?? false
-            if let problem=m["error"] as? String,!problem.isEmpty {error=problem}
-            else if streaming && error.hasPrefix("手机连接超时") {error=""}
+            if let problem=m["error"] as? String,!problem.isEmpty {error=tr(problem)}
+            else if streaming && error.hasPrefix(tr("手机连接超时")) {error=""}
             phase=active.isEmpty ? .waiting : .connected
             if !active.isEmpty {pairLink=""}
             statusChanged?(speaking ? "talk" : active.isEmpty ? "waiting":"connected")
@@ -253,7 +268,7 @@ final class HostModel: ObservableObject {
             pairLink=m["link"] as? String ?? ""
             expires=Date().addingTimeInterval(300)
         case "expired": pairLink=""
-        case "failure": error=m["error"] as? String ?? "启动失败。"
+        case "failure": error=tr(m["error"] as? String ?? "启动失败。")
         case "click":
             guard allowClicks, online, streaming, !active.isEmpty, !locked, !asleep,
                   m["device"] as? String == active,
@@ -261,7 +276,7 @@ final class HostModel: ObservableObject {
                   (0...0.35).contains(Date().timeIntervalSince1970-sent),
                   let x=m["x"] as? Double, let y=m["y"] as? Double else {return}
             if !DesktopClick.send(on:sharedDisplay,x:x,y:y) {
-                error="无法点击桌面，请检查显示器和辅助功能授权。"
+                error=tr("无法点击桌面，请检查显示器和辅助功能授权。")
             }
         case "skydive":
             guard let action=m["action"] as? String,let request=m["request"] as? String else{return}
@@ -273,7 +288,7 @@ final class HostModel: ObservableObject {
     func perform(_ action:String, request:String?=nil) {
         let id=startingID,device=active
         func respond(_ result:(Bool,String)) {
-            note=result.1
+            note=tr(result.1)
             if let request,startingID==id,active==device,
                let bytes=try? JSONSerialization.data(withJSONObject:["request":request,"ok":result.0,"message":result.1]),
                let line=String(data:bytes,encoding:.utf8) {send(line)}
@@ -310,15 +325,16 @@ final class HostModel: ObservableObject {
     func send(_ command:String) {
         guard let handle else{return}
         do {try handle.write(contentsOf: Data((command+"\n").utf8))}
-        catch {self.error="主机已断开。"}
+        catch {self.error=tr("主机已断开。")}
     }
     func hideCode() {
         pairLink=""
         send("cancel")
     }
-    func stop(explicit:Bool=true) {
+    func stop(explicit:Bool=true,restoreAudio:Bool=false) {
         if explicit {defaults.set(false,forKey:"resume");wasRunning=false}
         guard let child,phase != .stopping else {return}
+        restoreAfterStop=explicit && restoreAudio && !locked && !asleep
         phase = .stopping
         pairLink=""
         send("stop")
@@ -332,12 +348,13 @@ final class HostModel: ObservableObject {
     }
     private func ended(_ id:UUID) {
         guard startingID==id else{return}
-        if phase != .stopping && error.isEmpty { error="主机已退出，请检查连接或重新启动。" }
+        if phase != .stopping && error.isEmpty { error=tr("主机已退出，请检查连接或重新启动。") }
         try? handle?.close()
         child=nil; handle=nil
         phase = .stopped;active="";streaming=false;speaking=false;pairLink=""
         statusChanged?("off")
-        if !wasRunning {restoreInput()}
+        if !wasRunning {restoreInput(confirmed:restoreAfterStop)}
+        restoreAfterStop=false
         if let onStopped {onStopped()} else {resumeIfNeeded()}
     }
 
@@ -345,13 +362,13 @@ final class HostModel: ObservableObject {
         if anchor=="ScreenCapture" && !readyForScreen {awaitingPermission?(.screen)}
         if anchor=="Accessibility" && !access {awaitingPermission?(.accessibility)}
         if anchor=="LocalNetwork" {awaitingPermission?(.localNetwork)}
-        openSettings("com.apple.preference.security?Privacy_"+anchor,path:"隐私与安全性")
+        openSettings("com.apple.preference.security?Privacy_"+anchor,path:tr("隐私与安全性"))
     }
     func askScreen() {
         guard !readyForScreen else {return}
         awaitingPermission?(.screen)
         if !CGRequestScreenCaptureAccess() {
-            openSettings("com.apple.preference.security?Privacy_ScreenCapture",path:"隐私与安全性 → 屏幕与系统音频录制")
+            openSettings("com.apple.preference.security?Privacy_ScreenCapture",path:tr("隐私与安全性 → 屏幕与系统音频录制"))
         }
         refresh()
     }

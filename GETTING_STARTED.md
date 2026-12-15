@@ -8,6 +8,8 @@
 
 <p align="center"><img src="assets/tutorial.png" height="385" alt="手机图文教程，点左上角目录可直达每一步"></p>
 
+**切换语言**　两端默认跟随系统语言。Mac 点击面板顶部的地球图标，Android 点击首页底部「语言」，选择「简体中文」「English」或「跟随系统」。
+
 ## 1　装好两端，允许 Mac 共享画面
 
 **Mac** · 打开下载或构建的 PKG。想用手机说话，保留安装器里的 **Skydive Mobile Mic**，完成安装后直接打开应用。只看画面或测音，可以点「自定」取消勾选麦克风组件。
@@ -97,7 +99,7 @@ Mac 会弹出一个二维码。保持窗口打开，拿起手机，打开 **Skyd
 
 1. 让 Mac 接上电源、保持唤醒，确认主机正在运行。手机关闭 Wi-Fi，用蜂窝网络点「连接 Mac」试一次。
 2. 如果希望在 Mac 锁屏后也能登录，点主机「远程登录 → 打开共享设置」。在 macOS「通用 → 共享」开启 [屏幕共享](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac)，访问范围选「仅这些用户」，添加自己的 Mac 账户。将访问限制在可信网络内。
-3. Mac 锁屏后，手机再次连接。Android 点「在 App 内登录 Mac」。核对主机名，使用当前 Mac 用户登录。看到原桌面后，按需点「检查并切回高清」。
+3. Mac 锁屏后，手机再次连接。Android 点「在 App 内登录 Mac」。核对主机名，使用当前 Mac 用户登录。解锁后自动切回高清。多屏时可切换视图，断开可能使 Mac 重新锁屏。
 4. 如果提示需要其他认证方式，用[其他查看器](mac/README.md#使用其他查看器)登录同一个 Mac 用户，再回来点「检查并重连」。
 
 <p align="center"><img src="shared/guide/remote.png" width="410" alt="Mac 远程登录页，点打开共享设置，完成后重新检查"></p>

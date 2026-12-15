@@ -1,5 +1,7 @@
 package io.github.kisara115522.diverelay;
 
+import static io.github.kisara115522.diverelay.Language.tr;
+
 import android.app.Dialog;
 import android.content.Intent;
 import android.graphics.BitmapFactory;
@@ -24,7 +26,7 @@ final class SetupGuide {
 
     SetupGuide(MainActivity app) throws IOException, JSONException {
         this.app=app;
-        try(var file=app.getAssets().open("guide/steps.json");
+        try(var file=app.getAssets().open(Language.english()?"guide/steps.en.json":"guide/steps.json");
             var scanner=new java.util.Scanner(file,"UTF-8")){
             pages=new JSONArray(scanner.useDelimiter("\\A").next());
         }
@@ -45,11 +47,11 @@ final class SetupGuide {
         position.setOnClickListener(v->{
             String[] labels=new String[pages.length()];
             for(int n=0;n<labels.length;n++)labels[n]=(n+1)+"  "+pages.optJSONObject(n).optString("title");
-            new android.app.AlertDialog.Builder(app).setTitle("图文教程")
+            new android.app.AlertDialog.Builder(app).setTitle(tr("图文教程"))
                 .setItems(labels,(d,i)->showPage(i)).show();
         });
         app.grow(header,position);
-        header.addView(app.button("关闭",false,v->dialog.dismiss()));
+        header.addView(app.button(tr("关闭"),false,v->dialog.dismiss()));
         root.addView(header,MATCH,WRAP);
         scroll=new ScrollView(app);
         content=app.box(true);
@@ -58,8 +60,8 @@ final class SetupGuide {
         root.addView(scroll,new LinearLayout.LayoutParams(MATCH,0,1));
         var nav=app.box(false);
         nav.setPadding(edge,app.dp(10),edge,app.dp(16));
-        previous=app.button("上一步",false,v->showPage(index-1));
-        next=app.button("下一步",true,v->{
+        previous=app.button(tr("上一步"),false,v->showPage(index-1));
+        next=app.button(tr("下一步"),true,v->{
             if(index==pages.length()-1)dialog.dismiss();else showPage(index+1);
         });
         app.grow(nav,previous);app.gap(nav,10);app.grow(nav,next);
@@ -77,10 +79,10 @@ final class SetupGuide {
         if(number<0 || number>=pages.length())return;
         index=number;
         var page=pages.optJSONObject(number);
-        position.setText("图文教程   "+(number+1)+" / "+pages.length()+"  ▾");
+        position.setText(tr("图文教程   ")+(number+1)+" / "+pages.length()+"  ▾");
         previous.setEnabled(index>0);
         previous.setAlpha(index>0?1:.4f);
-        next.setText(number==pages.length()-1?"完成":"下一步");
+        next.setText(number==pages.length()-1?tr("完成"):tr("下一步"));
         content.removeAllViews();
         content.addView(app.text(page.optString("title"),23,WHITE,true),app.lp(MATCH,WRAP,0));
         String body=page.optString("body");
@@ -92,24 +94,24 @@ final class SetupGuide {
         for(int n=0;n<actions.length();n++){
             String key=actions.optString(n);
             String title=switch(key){
-                case "scan" -> "扫描配对码";
-                case "photo" -> "从相册识别";
-                case "settings" -> "打开本机设置";
-                case "dns" -> "打开 DNS 控制台 ↗";
-                case "tailscale" -> "下载 Tailscale ↗";
-                case "source" -> "查看源码与安装步骤 ↗";
-                case "releases" -> "下载最新安装包 ↗";
+                case "scan" -> tr("扫描配对码");
+                case "photo" -> tr("从相册识别");
+                case "settings" -> tr("打开本机设置");
+                case "dns" -> tr("打开 DNS 控制台 ↗");
+                case "tailscale" -> tr("下载 Tailscale ↗");
+                case "source" -> tr("查看源码与安装步骤 ↗");
+                case "releases" -> tr("下载最新安装包 ↗");
                 default -> null;
             };
             if(title!=null)content.addView(app.button(title,false,v->action(key)),app.lp(MATCH,WRAP,10));
         }
         var image=new ImageView(app);
-        image.setContentDescription("操作截图 · "+page.optString("title"));
+        image.setContentDescription(tr("操作截图 · ")+page.optString("title"));
         image.setAdjustViewBounds(true);
-        try(var file=app.getAssets().open("guide/"+page.optString("image")+".png")){
+        try(var file=app.getAssets().open((Language.english()?"guide/en/":"guide/")+page.optString("image")+".png")){
             image.setImageBitmap(BitmapFactory.decodeStream(file));
             content.addView(image,app.lp(MATCH,WRAP,16));
-        }catch(IOException e){app.toast("截图加载失败，请按上方文字继续");}
+        }catch(IOException e){app.toast(tr("截图加载失败，请按上方文字继续"));}
         scroll.post(()->scroll.scrollTo(0,0));
     }
 
@@ -122,17 +124,17 @@ final class SetupGuide {
         String url=switch(key){
             case "tailscale" -> "https://tailscale.com/download";
             case "dns" -> "https://login.tailscale.com/admin/dns";
-            case "source" -> "https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login";
+            case "source" -> Language.english()?"https://github.com/kisara115522/Skydive-Mobile/blob/main/ENGLISH.md":"https://github.com/kisara115522/Skydive-Mobile";
             case "releases" -> "https://github.com/kisara115522/Skydive-Mobile/releases";
             default -> null;
         };
         if(url!=null)try {app.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
-        catch(android.content.ActivityNotFoundException e){app.toast("请在浏览器打开 "+url);}
+        catch(android.content.ActivityNotFoundException e){app.toast(tr("请在浏览器打开 ")+url);}
     }
 
     static void openSettings(MainActivity app){
         try {app.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                         Uri.fromParts("package",app.getPackageName(),null)));}
-        catch(android.content.ActivityNotFoundException e){app.toast("系统设置 → 应用 → Skydive Mobile → 权限");}
+        catch(android.content.ActivityNotFoundException e){app.toast(tr("系统设置 → 应用 → Skydive Mobile → 权限"));}
     }
 }

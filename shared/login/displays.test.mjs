@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {monitors} from './displays.mjs';
+const horizontal=[[1024,0,1600,900],[0,100,1024,768]];
+assert.deepEqual(monitors(horizontal,null,2624,900),horizontal);
+assert.deepEqual(monitors(horizontal,horizontal.slice().reverse(),2624,900),horizontal);
+const vertical=[[0,1200,1600,900],[0,0,1920,1200]];
+assert.deepEqual(monitors(null,vertical,1920,2100),vertical);
+assert.deepEqual(monitors(horizontal,null,1600,900),[]);
+assert.deepEqual(monitors(null,null,4000,1200),[]);
+assert.deepEqual(monitors([[0,0,0,300],[0,0,400,300]],null,400,300),[]);
+assert.deepEqual(monitors([[0,0,1280,720]],null,1280,720),[]);
+console.log("PASS reported displays, preferred device, vertical stack, unknown and changed layouts");

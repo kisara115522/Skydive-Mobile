@@ -7,12 +7,12 @@
   <welcome file="welcome.html" mime-type="text/html"/>
   <conclusion file="finish.html" mime-type="text/html"/>
   <choices-outline><line choice="host"/><line choice="mic"/></choices-outline>
-  <choice id="host" title="Skydive Mobile" enabled="false" selected="true" description="菜单栏主机，包含配对、设备管理、录屏和音频转发。">
+  <choice id="host" title="Skydive Mobile" enabled="false" selected="true" description="HOST_DESCRIPTION">
     <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host"/>
   </choice>
-  <choice id="mic" title="Skydive Mobile Mic" start_selected="true" description="将手机语音传入 Mac。仅观看屏幕或测音时可取消勾选。">
+  <choice id="mic" title="Skydive Mobile Mic" start_selected="true" description="MIC_DESCRIPTION">
     <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver"/>
   </choice>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.1">host.pkg</pkg-ref>
-  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.1">mic.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.Host" version="0.4.3">host.pkg</pkg-ref>
+  <pkg-ref id="io.github.kisara115522.SkydiveMobile.MicDriver" version="0.4.3">mic.pkg</pkg-ref>
 </installer-gui-script>

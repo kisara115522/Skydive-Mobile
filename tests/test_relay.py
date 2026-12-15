@@ -16,6 +16,17 @@ from media import AUDIO, BH, FRAME, Screen, Voice, blackhole
 from relay import Host, port_occupied, start_proxy, stop_proxy
 
 
+class LayoutTests(unittest.TestCase):
+    def test_relative_layout(self):
+        from mac_session import relative_displays
+        self.assertEqual(relative_displays({1:(0,0,1440,900),2:(1440,-180,1920,1080)},2),
+                         [[1440,0,1920,1080],[0,180,1440,900]])
+        self.assertEqual(relative_displays({1:(0,0,1440,900),2:(-1920,0,1920,1080)},1),
+                         [[1920,0,1440,900],[0,0,1920,1080]])
+        self.assertEqual(relative_displays({1:(0,0,100,100),2:(0,0,100,100)},1),[])
+        self.assertEqual(relative_displays({1:(0,0,100,100)},9),[])
+
+
 class ProxyTest(unittest.IsolatedAsyncioTestCase):
     def test_foreground_and_persistent_ports(self):
         routes = {"TCP": {"443": {}}, "Foreground": {"other": {"TCP": {"8443": {}}}}}
@@ -140,8 +151,8 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/")).status,403)
         self.assertEqual((await self.client.get("/",headers={"Tailscale-User-Login":"owner@example.com"})).status,200)
 
-    async def connect(self,kind="enroll",token=None,key=None):
-        ws=await self.client.ws_connect("/stream",origin=self.host.origin)
+    async def connect(self,kind="enroll",token=None,key=None,path="/stream"):
+        ws=await self.client.ws_connect(path,origin=self.host.origin)
         await ws.send_json({"type":kind,"publicKey":self.pub,
                             "token":self.host.auth.token if token is None else token})
         msg=await ws.receive()
@@ -189,6 +200,48 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await ws.receive()).data,4001)
             self.assertIsNone(self.host.session)
             self.assertFalse(self.host.auth.token)
+
+    async def test_desktop_status_requires_verified_lock_and_ends_on_revoke(self):
+        public=base64.b64decode(self.pub)
+        self.host.auth.devices.remember(public)
+        self.host.tailnet=True
+        self.host.tailnet_ip="100.64.1.3"
+        with patch("relay.mac_session.sharing_enabled",return_value=True), \
+                patch("relay.Screen",side_effect=AssertionError("desktop status captured video")), \
+                patch("relay.Voice",side_effect=AssertionError("desktop status captured audio")):
+            _,rejected=await self.connect("resume",path="/desktop-status")
+            self.assertEqual(rejected.data,1008)
+            self.host.lock_probe=lambda:True
+            layout=[[1440,0,1920,1080],[0,180,1440,900]]
+            with patch("relay.mac_session.display_layout",return_value=layout):
+                ws,resp=await self.connect("resume",path="/desktop-status")
+            self.assertEqual(resp.json(),dict(type="desktop",sequence=1,tailnetIPv4="100.64.1.3",
+                                              locked=True,displays=layout))
+            self.assertIsNone(self.host.session)
+            self.host.lock_probe=lambda:False
+            await ws.send_str("ack:1")
+            status=await ws.receive_json(timeout=2)
+            self.assertIs(status["locked"],False)
+            self.assertEqual(status["sequence"],2)
+            self.assertIsNone(self.host.session)
+            await ws.send_str("ack:2")
+            self.host.auth.devices.revoke_all()
+            self.assertEqual((await ws.receive(timeout=2)).data,1008)
+
+    async def test_desktop_status_cannot_enroll_or_accept_commands(self):
+        self.host.tailnet=True
+        self.host.tailnet_ip="100.64.1.3"
+        _,rejected=await self.connect(path="/desktop-status")
+        self.assertEqual(rejected.data,1008)
+        self.assertFalse(self.host.auth.devices.known(base64.b64decode(self.pub)))
+        self.host.auth.devices.remember(base64.b64decode(self.pub))
+        self.host.lock_probe=lambda:True
+        with patch("relay.mac_session.sharing_enabled",return_value=True):
+            ws,resp=await self.connect("resume",path="/desktop-status")
+            self.assertEqual(resp.json()["type"],"desktop")
+            await ws.send_json({"type":"skydive","action":"listen"})
+            self.assertEqual((await ws.receive(timeout=2)).data,1008)
+            self.assertIsNone(self.host.session)
 
     async def test_lock_mutes_and_reconnects_only_after_unlock(self):
         async def idle(_):

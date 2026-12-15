@@ -6,13 +6,13 @@ struct GuideStep: Decodable {
     let actions: [String]
 
     static func load() throws -> [GuideStep] {
-        guard let url=Bundle.main.url(forResource:"steps",withExtension:"json",subdirectory:"guide")
+        guard let url=Bundle.main.url(forResource:AppLanguage.english ? "steps.en":"steps",withExtension:"json",subdirectory:"guide")
         else { throw CocoaError(.fileNoSuchFile) }
         return try JSONDecoder().decode([GuideStep].self,from:Data(contentsOf:url))
     }
 
     var picture: UIImage? {
-        guard let url=Bundle.main.url(forResource:image,withExtension:"png",subdirectory:"guide") else {return nil}
+        guard let url=Bundle.main.url(forResource:image,withExtension:"png",subdirectory:AppLanguage.english ? "guide/en":"guide") else {return nil}
         return UIImage(contentsOfFile:url.path)
     }
 }
@@ -24,10 +24,10 @@ struct SetupGuide: View {
     @Environment(\.dismiss) private var dismiss
     private let mint=Color(red:0.51,green:0.95,blue:0.78)
     private let links=[
-        "tailscale":("下载 Tailscale","https://tailscale.com/download"),
-        "dns":("打开 DNS 控制台","https://login.tailscale.com/admin/dns"),
-        "source":("查看源码与安装步骤","https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login"),
-        "releases":("下载最新安装包","https://github.com/kisara115522/Skydive-Mobile/releases")
+        "tailscale":(tr("下载 Tailscale"),"https://tailscale.com/download"),
+        "dns":(tr("打开 DNS 控制台"),"https://login.tailscale.com/admin/dns"),
+        "source":(tr("查看源码与安装步骤"),AppLanguage.english ? "https://github.com/kisara115522/Skydive-Mobile/blob/main/ENGLISH.md":"https://github.com/kisara115522/Skydive-Mobile"),
+        "releases":(tr("下载最新安装包"),"https://github.com/kisara115522/Skydive-Mobile/releases")
     ]
     private var step: GuideStep { pages[index] }
     var body: some View {
@@ -38,10 +38,10 @@ struct SetupGuide: View {
                         Button("\(i+1)  "+pages[i].title) {index=i}
                     }
                 } label: {
-                    Label("图文教程   \(index+1) / \(pages.count)",systemImage:"list.bullet")
+                    Label(tr("图文教程")+"   \(index+1) / \(pages.count)",systemImage:"list.bullet")
                 }
                 Spacer()
-                Button("关闭"){dismiss()}.foregroundStyle(.white)
+                Button(tr("关闭")){dismiss()}.foregroundStyle(.white)
             }
             ProgressView(value:Double(index+1),total:Double(pages.count))
             ScrollView {
@@ -53,23 +53,23 @@ struct SetupGuide: View {
                         if let (title,address)=links[action],let url=URL(string:address) {
                             Link(destination:url){Label(title,systemImage:"arrow.up.right.square")}
                         } else if action=="settings" {
-                            Button("打开本机设置"){
+                            Button(tr("打开本机设置")){
                                 UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
                             }
                         } else if action=="scan" || action=="photo" {
-                            Button(action=="scan" ? "扫码配对":"从相册识别") {pick(action)}
+                            Button(action=="scan" ? tr("扫码配对"):tr("从相册识别")) {pick(action)}
                         }
                     }.buttonStyle(.bordered).controlSize(.large)
                     if let picture=step.picture {
                         Image(uiImage:picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
-                            .accessibilityLabel("操作截图 · "+step.title)
+                            .accessibilityLabel(tr("操作截图 · ")+step.title)
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
             }.id(index)
             HStack {
-                Button("上一步"){index-=1}.disabled(index==0).buttonStyle(.bordered)
+                Button(tr("上一步")){index-=1}.disabled(index==0).buttonStyle(.bordered)
                 Spacer()
-                Button(index+1==pages.count ? "完成":"下一步") {
+                Button(index+1==pages.count ? tr("完成"):tr("下一步")) {
                     if index+1==pages.count {dismiss()} else {index+=1}
                 }.buttonStyle(.borderedProminent).foregroundStyle(.black)
             }.controlSize(.large)

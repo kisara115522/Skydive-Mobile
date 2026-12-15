@@ -1,0 +1,74 @@
+[
+  {
+    "title": "Allow Screen Recording on your Mac",
+    "image": "step-0",
+    "body": "Download the Mac PKG and Android APK from GitHub Releases. Open the PKG and leave Skydive Mobile Mic selected for voice. If macOS asks you to verify the developer, check the source and checksum before choosing Open Anyway in Privacy & Security.\n\nOpen Skydive Mobile from Applications. Allow Screen Recording and reopen the app if prompted. The double chevron in the menu bar opens the host panel.",
+    "actions": [
+      "source",
+      "releases"
+    ]
+  },
+  {
+    "title": "Connect both devices",
+    "image": "host",
+    "body": "On the same Wi-Fi, choose Same Network. For cellular or remote access, install Tailscale on both devices and sign in with the same account. In the DNS console, enable MagicDNS and HTTPS Certificates, then choose Tailscale.\n\nSelect the display to share, choose Meter and select Start Host.",
+    "actions": [
+      "tailscale",
+      "dns"
+    ]
+  },
+  {
+    "title": "Display the pairing code",
+    "image": "add",
+    "body": "When the Mac shows Waiting for phone, select Add Phone. Leave the QR code visible and open Skydive Mobile on your phone.\n\nOne phone can view the desktop at a time. Disconnect the current phone before connecting another.",
+    "actions": []
+  },
+  {
+    "title": "Scan the code on your Mac",
+    "image": "pair",
+    "body": "Scan the code on your own Mac. The image below is an example. Verify the address before selecting Connect. Each code is valid once for five minutes.",
+    "android": "Scanning uses Google Play services. Alternatively, select Choose Image to use a screenshot or Paste Link on the home screen.",
+    "ios": "Allow Camera and Local Network access when prompted. You can also choose an image or paste a link. Review permissions in App Settings.",
+    "actions": [
+      "scan",
+      "photo",
+      "settings"
+    ]
+  },
+  {
+    "title": "Test the mic and switch inputs",
+    "image": "mic",
+    "body": "Hold Test Mic in portrait. Grant microphone access, then hold it again and check the level as you speak.\n\nOn the Mac, stop the host and select Phone Mic. Start the host and select Use Phone as Mac Input. Keep your normal speakers or headphones for output. On the phone, select Connect Mac.",
+    "android": "In App Settings, choose Permissions → Microphone → Allow only while using the app.",
+    "ios": "Select Enable Mic for the first test. To restore access, enable Microphone in App Settings.",
+    "actions": [
+      "settings"
+    ]
+  },
+  {
+    "title": "Talk to Skydive",
+    "image": "step-4",
+    "body": "Sign in to ChatGPT and open Skydive on the Mac. Allow Skydive Mobile under Privacy & Security → Accessibility. In the host settings, enable Skydive shortcuts. Select Skydive Mobile Mic as the input in Skydive.\n\nChoose Skydive → Start Listening. Check the panel, then hold the bottom button to talk. Release to mute your phone and select End Listening to finish.\n\nVerify your global shortcuts. Start sends Option + Space. End sends Shift + Command + Period.",
+    "actions": []
+  },
+  {
+    "title": "Zoom and click",
+    "image": "access",
+    "body": "Double-tap to zoom. Drag to pan and select Fit to reset. Landscape hides the toolbars and keeps Hold to Talk at the bottom. Tap to reveal controls.\n\nFor clicks, grant Accessibility and allow clicks from paired phones in Mac settings. Select Control, then tap a target. Exit Control returns to viewing.",
+    "actions": []
+  },
+  {
+    "title": "Resume after a connection loss",
+    "image": "offline",
+    "body": "The last frame stays visible when the connection drops. Audio and desktop control stop. Select Reconnect to resume or Return Home to leave.\n\nIf the connection is unstable, end listening and stop the host. Set video width to 1280 in Settings, start the host and reconnect.",
+    "actions": []
+  },
+  {
+    "title": "Sign in to a locked Mac",
+    "image": "remote",
+    "body": "Pair over Tailscale and keep your Mac awake. Under Remote Login, open Sharing settings. Allow Screen Sharing for your account only.\n\nSelect Remote Login and verify the Mac address. Sign in to your existing desktop. HD resumes after unlock. Use the Display button to switch monitors. Disconnecting or leaving the app may lock the Mac again.",
+    "android": "Choose Sign In to Mac. An installed AVNC or bVNC viewer is also available under Other Viewers.",
+    "ios": "Choose Sign In to Mac. You can also use a saved connection in Screens 5 if installed.",
+    "actions": []
+  }
+]

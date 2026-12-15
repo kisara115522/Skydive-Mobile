@@ -46,6 +46,8 @@ public final class LoginInstrument extends Instrumentation {
         String boot=read();
         check("ready".equals(boot),"offline bootstrap "+boot+" "+eval("[isSecureContext,document.readyState,typeof window.SkyVNC,location.origin,document.URL,document.title]"));
         check("true".equals(eval("window.isSecureContext && !!crypto.subtle")),"WebCrypto unavailable");
+        String expected=Language.english()?"Sign In":"登录 Mac";
+        check("true".equals(eval("document.getElementById('submit').textContent==='"+expected+"'")),"localized sign-in");
         send("open");
         check("next".equals(read()),"initial receive");
         send(version.getBytes(StandardCharsets.US_ASCII));
@@ -95,11 +97,19 @@ public final class LoginInstrument extends Instrumentation {
         init.putShort((short)16).putShort((short)16).putInt(0x20180001);
         init.putShort((short)255).putShort((short)255).putShort((short)255);
         init.put(new byte[]{16,8,0,0,0,0}).putInt(name.length).put(name);
+        send("status:{\"locked\":true,\"displays\":[[8,0,8,16],[0,0,8,16]]}");
         send(init.array());
         waitFor("authenticated");
         waitFor("next");
         check("true".equals(eval("!document.getElementById('desktop').hidden")),"desktop not visible");
+        check("8".equals(eval("document.querySelector('#display canvas').width")),"selected monitor width");
+        eval("document.getElementById('screen').click();document.getElementById('screen').click()");
+        check("16".equals(eval("document.querySelector('#display canvas').width")),"full desktop");
+        check(replies.poll(1450,TimeUnit.MILLISECONDS)==null,"HD check before unlock");
+        send("status:{\"locked\":false}");
         waitFor("resume");
+        send("status:{\"locked\":false}");
+        check(replies.poll(200,TimeUnit.MILLISECONDS)==null,"duplicate automatic handoff");
         send("show");
         check(read().startsWith("data:"),"no repaint after failed handoff");
         eval("document.getElementById('resume').click()");
@@ -207,8 +217,16 @@ public final class LoginInstrument extends Instrumentation {
                 finish(Activity.RESULT_OK,result);
                 return;
             }
-            verify();
-            result.putString("login","PASS offline page, ARD-only, explicit consent, simulated desktop, display handoff, teardown");
+            String initial=Language.selection(app);
+            try {
+                for(String language:new String[]{"en","zh"}){
+                    runOnMainSync(()->Language.select(app,language));
+                    String label=language.equals("en")?"Scan QR Code":"扫描配对码";
+                    check(label.equals(Language.tr("扫描配对码")),"native locale");
+                    verify();
+                }
+            } finally {runOnMainSync(()->Language.select(app,initial));}
+            result.putString("login","PASS both languages, offline page, ARD-only, explicit consent, simulated desktop, display handoff, teardown");
             finish(Activity.RESULT_OK,result);
         }catch(Throwable t){
             dispose();

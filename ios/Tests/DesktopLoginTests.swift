@@ -14,6 +14,12 @@ final class DesktopLoginTests: XCTestCase {
         let device = try enrolled()
         let grant = try XCTUnwrap(DesktopGrant(signed: device, saved: device, lock: locked))
         XCTAssertTrue(grant.matches(device))
+        XCTAssertTrue(grant.fresh())
+        XCTAssertFalse(grant.fresh(at:ProcessInfo.processInfo.systemUptime+121))
+        XCTAssertTrue(grant.stillLocked(locked,saved:device))
+        XCTAssertFalse(grant.stillLocked(nil,saved:device))
+        XCTAssertFalse(grant.stillLocked(locked,saved:nil))
+        XCTAssertFalse(grant.stillLocked(MacLock(["sharing":true,"tailnet":true,"tailnetIPv4":"100.65.0.3"]),saved:device))
         XCTAssertFalse(grant.matches(try enrolled()))
         XCTAssertNil(DesktopGrant(signed: device, saved: nil, lock: locked))
         XCTAssertNil(DesktopGrant(signed: device, saved: try enrolled(), lock: locked))
@@ -103,7 +109,7 @@ final class DesktopLoginTests: XCTestCase {
             XCTAssertEqual(pipe.connectionCount, 1, final)
             XCTAssertTrue(pipe.closed)
             XCTAssertEqual(pipe.writes, 1, "Only a version reply should have been sent")
-            XCTAssertTrue(final.contains("认证方式"), final)
+            XCTAssertTrue((final.contains("认证方式") || final.contains("authentication")), final)
             XCTAssertNil(viewer.superview)
         }
     }
@@ -122,7 +128,7 @@ private final class FakeDesktop: DesktopTransport {
             : [Data("RFB 003.008\n".utf8), Data([1, offeredType])]
     }
 
-    func connect(_ grant: DesktopGrant, ready: @escaping () -> Void, failed: @escaping () -> Void) {
+    func connect(_ grant: DesktopGrant, statusChanged: @escaping (String) -> Void, ready: @escaping () -> Void, failed: @escaping () -> Void) {
         connectionCount += 1
         ready()
     }

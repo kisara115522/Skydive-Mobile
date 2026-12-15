@@ -11,7 +11,7 @@ work="$(mktemp -d "$PWD/.build/macos.XXXXXXXX")"
 echo "Build folder $work"
 app="$work/host-root/Skydive Mobile.app"
 mic="$work/mic-root/SkydiveMobileMic.driver"
-version="0.4.1"
+version="0.4.3"
 product="$work/Skydive-Mobile-$version-arm64.pkg"
 mkdir -p "$app/Contents/"{MacOS,Resources,Helpers} "$mic/Contents/MacOS" "$work/packages" "$work/SkydiveMobile.iconset"
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -42,11 +42,14 @@ xcrun clang -std=c11 -Wall -Werror -framework CoreFoundation -framework CoreAudi
 "$work/check-mic" "$mic"
 
 cp mac/App/Info.plist "$app/Contents/"
+mkdir -p "$app/Contents/Resources/guide"
+cp shared/guide/English.json "$app/Contents/Resources/guide/"
+cp -R mac/App/*.lproj "$app/Contents/Resources/"
 xcrun swift mac/Icon.swift "$work/SkydiveMobile.iconset"
 iconutil -c icns "$work/SkydiveMobile.iconset" -o "$app/Contents/Resources/SkydiveMobile.icns"
 xcrun swiftc -O -parse-as-library -warnings-as-errors mac/Capture.swift -o "$app/Contents/Helpers/capture"
 codesign "${sign_options[@]}" "$app/Contents/Helpers/capture"
-xcrun swiftc -O -parse-as-library -warnings-as-errors mac/App/*.swift -o "$app/Contents/MacOS/SkydiveMobile"
+xcrun swiftc -O -parse-as-library -warnings-as-errors mac/App/*.swift shared/Language.swift -o "$app/Contents/MacOS/SkydiveMobile"
 
 # Collect only runtime dependencies, never project data or stored pairing keys.
 "$python" -m PyInstaller --name RelayHost --windowed --onedir \
