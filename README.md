@@ -4,7 +4,7 @@
 
 **Watch your Mac and talk to ChatGPT Skydive from Android or iPhone.** Skydive Mobile is an independent prototype, unaffiliated with OpenAI. It streams the Mac desktop to a native phone app. The menu bar host can open [Skydive](https://learn.chatgpt.com/docs/features/skydive) on demand and route push-to-talk audio through the included virtual microphone.
 
-出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一 Tailscale 账号在线，Mac 保持唤醒并运行主机。需要在外面登录已锁定的 Mac，请提前完成[屏幕共享设置](mac/README.md#锁屏后远程登录)。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。触摸只改变观看范围，不会点击 Mac 上的内容。
+出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一 Tailscale 账号在线，Mac 保持唤醒并运行主机。需要在外面登录已锁定的 Mac，请提前完成[屏幕共享设置](mac/README.md#锁屏后远程登录)。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。连接时保持竖屏首页，画面就绪后才会进入播放器。横屏自动收起工具栏，支持语音时，正中保留半透明说话按钮。默认轻点画面切换工具栏。需要单击桌面时，在 Mac 主机「设置」开启「允许已配对手机点击共享屏幕」，再点手机上的「操控」。
 
 > **Early testing.** Android 15 emulator displayed a live Mac desktop. The iOS simulator passed a synthetic video and audio loopback. Physical phone latency, real microphone input, and Skydive acting on the forwarded voice still need validation. No App Store or Play Store release.
 
@@ -42,6 +42,13 @@ Screen and microphone streaming stop on lock. A paired phone can still check the
 4. If your Mac does not support the offered authentication method, use the original external viewer option. Android can open AVNC or bVNC. iPhone can open a [saved Screens 5 connection](https://help.edovia.com/en/screens-5/features/url-schemes). Do not enable weak VNC passwords to work around an incompatibility.
 
 The offline component, protocol guardrails and reconnect states were tested with synthetic peers. Real Mac account login, sharing the original desktop and maintaining it through the H.264 handoff still need physical-device testing. The system service indicator cannot confirm account permissions, viewer compatibility, or external reachability. Test with cellular data before relying on this away from home. This flow does not handle shutdown, a sleeping host, or FileVault preboot.
+
+### Touch and voice controls
+
+- The home screen stays in portrait during retries. The player appears when video is ready. Landscape hides the toolbars and keeps push-to-talk centered when audio is available. Tap the picture to bring the toolbars back.
+- To allow left clicks, grant Accessibility to Skydive Mobile on the Mac, turn on **允许已配对手机点击共享屏幕** in host settings, then select **操控** on the phone. In this mode a single tap inside the picture clicks on the shared display. Tap **退出操控** to return to viewing. Zoom and pan still change the view. Use this only with trusted paired devices.
+- **开始监听** can bring up a hidden Skydive panel. **⌥ 空格** sends one global Option-Space keystroke. Check your Mac shortcut assignment first. It may toggle a panel or run another shortcut. Check the screen after sending it. The command requires Skydive to be running and the phone mic selected.
+- Use matching builds from this branch for desktop clicks and the shortcut. Older hosts may ignore these requests.
 
 ### Optional command-line host
 
@@ -85,7 +92,7 @@ Reconnect with your saved device. Check Skydive's microphone and try a harmless 
 ### Transport and privacy
 
 - ScreenCaptureKit → VideoToolbox H.264 → secure WebSocket → Android MediaCodec or iOS AVSampleBufferDisplayLayer. In-flight frames are bounded. The host requests a fresh keyframe after skipping dependent frames.
-- Audio uses 10 ms packets of 48 kHz mono PCM. Press IDs, sequence numbers, recent heartbeat tokens and a short playback buffer limit stale audio. No remote keyboard, shell, automatic permission approval, or persistent recording.
+- Audio uses 10 ms packets of 48 kHz mono PCM. Press IDs, sequence numbers, recent heartbeat tokens and a short playback buffer limit stale audio. The menu bar host accepts the fixed shortcut and optional desktop clicks. The streaming protocol has no free-form keyboard input, shell, automatic permission approval, or persistent recording.
 - The host checks the Tailscale identity in Serve mode. A trusted LAN HTTPS endpoint also works with `--hostname mac.example.org --bind <LAN_IP> --cert <chain.pem> --key <private.key>`. Without HTTPS the server binds only to loopback. Both mobile clients use the same native WebSocket protocol.
 - These protections apply to the bridge. Skydive separately processes your screen and microphone under your ChatGPT account.
 
