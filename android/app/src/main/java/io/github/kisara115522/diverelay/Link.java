@@ -1,5 +1,7 @@
 package io.github.kisara115522.diverelay;
 
+import static io.github.kisara115522.diverelay.Language.tr;
+
 import android.annotation.SuppressLint;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -56,7 +58,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     boolean canControl() { return control && first==0 && !closed; }
     void skydive(String action) {
         if(!canControl() || now()-last>300 || now()<busyUntil) {
-            ui.skyMessage("请等待连接就绪或上一条操作完成");return;
+            ui.skyMessage(tr("请等待连接就绪或上一条操作完成"));return;
         }
         busyUntil=now()+7400;
         socket.send("{\"type\":\"skydive\",\"action\":\""+action+"\",\"beacon\":"+beacon+"}");
@@ -77,16 +79,16 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                 gap=time-last;
                 if(talk.expired(time,last)) interruptTalk(talk.id());
             }
-            if (gap>(beacon==0?12000:5000)) fail("连接超时，请确认 Mac 在线");
+            if (gap>(beacon==0?12000:5000)) fail(tr("连接超时，请确认 Mac 在线"));
         },100,100,TimeUnit.MILLISECONDS);
     }
     @Override public void onOpen(WebSocket ws,Response r) {
         try {if (!closed) ws.send(pairing.hello());}
-        catch (Exception e) {fail("设备密钥不可用，请重新扫码",true);}
+        catch (Exception e) {fail(tr("设备密钥不可用，请重新扫码"),true);}
     }
     @Override public void onMessage(WebSocket ws,ByteString packet) {
         if (closed) return;
-        if (!ready || packet.size()<14 || packet.size()>10_000_000) {fail("视频包格式异常");return;}
+        if (!ready || packet.size()<14 || packet.size()>10_000_000) {fail(tr("视频包格式异常"));return;}
         byte[] data=packet.toByteArray();
         long seq=ByteBuffer.wrap(data).getInt() & 0xffffffffL;
         decoder.enqueue(data,()->ws.send("ack:"+seq));
@@ -104,7 +106,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     pairing.ready();
                     ready=true;
                     first=last=now();
-                } else fail("身份验证失败",true);
+                } else fail(tr("身份验证失败"),true);
                 return;
             }
             switch(type) {
@@ -128,12 +130,12 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                         fps=(int)Math.round(frames.getAndSet(0)*1000.0/(last-fpsTime));
                         fpsTime=last;
                     }
-                    if (first>0 && last-first>10000) { fail("未收到可解码画面，请检查 Mac 录屏权限");return; }
+                    if (first>0 && last-first>10000) { fail(tr("未收到可解码画面，请检查 Mac 录屏权限"));return; }
                     ui.status(mode,fps,j.optInt("peak"),j.optInt("press")!=0);
                     break;
                 case "skydive":
                     busyUntil=0;
-                    ui.skyMessage(j.optString("message","请查看 Mac 画面"));
+                    ui.skyMessage(tr(j.optString("message","请查看 Mac 画面")));
                     break;
                 case "gate":
                     synchronized(this) {
@@ -146,27 +148,27 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     ui.rect(r.getDouble(0),r.getDouble(1),r.getDouble(2));
                     break;
             }
-        } catch (Exception e) {fail("主机响应异常");}
+        } catch (Exception e) {fail(tr("主机响应异常"));}
     }
 
     @Override public void onFailure(WebSocket ws,Throwable error,Response response) {
-        String issue = error instanceof javax.net.ssl.SSLException ? "证书验证失败，请从 Mac 重新扫码" :
-            error instanceof java.net.ConnectException ? "无法到达 Mac，请检查网络和主机端口" :
-            "无法连接，请检查网络和 Mac 服务";
+        String issue = error instanceof javax.net.ssl.SSLException ? tr("证书验证失败，请从 Mac 重新扫码") :
+            error instanceof java.net.ConnectException ? tr("无法到达 Mac，请检查网络和主机端口") :
+            tr("无法连接，请检查网络和 Mac 服务");
         android.util.Log.i("SkydiveMobile","transport: "+error.getClass().getSimpleName()
             +" cause="+(error.getCause()==null?"none":error.getCause().getClass().getSimpleName()));
         boolean forbidden=response!=null && (response.code()==403 || response.code()==401);
-        fail(forbidden?"配对码已使用或设备不匹配":issue,forbidden || error instanceof javax.net.ssl.SSLException);
+        fail(forbidden?tr("配对码已使用或设备不匹配"):issue,forbidden || error instanceof javax.net.ssl.SSLException);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
         if(code==4001 && ready) {locked(null,null,null);return;}
         ws.close(code,null);
-        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":
-            code==4002?"网络超时，请在 Mac 选择「1280 · 省流」":"Mac 已断开",code==1008);
+        fail(code==1008?tr("设备未获授权，请重新扫码"):code==1013?tr("Mac 正忙"):
+            code==4002?tr("网络超时，请在 Mac 选择「1280 · 省流」"):tr("Mac 已断开"),code==1008);
     }
     @Override public void onClosed(WebSocket ws,int code,String reason) {
         if(code==4001 && ready) locked(null,null,null);
-        else fail("连接已结束",code==1008);
+        else fail(tr("连接已结束"),code==1008);
     }
     @Override public void size(int w,int h) {ui.size(w,h);}
     @Override public void frame() {

@@ -16,9 +16,9 @@ enum SkydiveAction: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .open: return "打开 Skydive"
-        case .listen: return "开始监听"
-        case .end: return "结束监听"
+        case .open: return tr("打开 Skydive")
+        case .listen: return tr("开始监听")
+        case .end: return tr("结束监听")
         }
     }
 }
@@ -154,11 +154,11 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         let age = now - lastTick
         let enabled = commands.enabled
         if commands.check(now) {
-            report(false, "Mac 尚未确认操作，请查看画面核实。")
+            report(false, tr("Mac 尚未确认操作，请查看画面核实。"))
         }
         if enabled && !commands.enabled { availability(false) }
         if age > (beacon == 0 ? 12 : 5) {
-            finish("连接超时，请检查网络。", retry: true)
+            finish(tr("连接超时，请检查网络。"), retry: true)
         } else if active != 0, age > 0.32 || (!accepted && now - silentSince > 0.45) {
             cancelTalk()
         }
@@ -182,13 +182,13 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             commands = SkydiveCommands()
         } else if status == 1008 {
             retryable = false
-            reason = enrolling ? "配对码无效或已过期，请重新扫码。" : "Mac 已拒绝此设备，请重新配对。"
+            reason = enrolling ? tr("配对码无效或已过期，请重新扫码。") : tr("Mac 已拒绝此设备，请重新配对。")
         } else if status == 4002 {
             retryable = true
-            reason = "网络超时，请在 Mac 选择「1280 · 省流」。"
+            reason = tr("网络超时，请在 Mac 选择「1280 · 省流」。")
         } else if status == 1013 {
             retryable = true
-            reason = "Mac 暂时忙碌，请稍后重试。"
+            reason = tr("Mac 暂时忙碌，请稍后重试。")
         }
         if active != 0 { stopTalk() }
         if message == nil, phase == .watching {
@@ -215,7 +215,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
               space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = space.serverTrust, pin.verify(trust, host: space.host, port: space.port) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
-            finish("Mac 证书与配对信息不符或已失效，请重新扫码。")
+            finish(tr("Mac 证书与配对信息不符或已失效，请重新扫码。"))
             return
         }
         pinVerified = true
@@ -231,14 +231,14 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
-        finish("配对地址发生跳转，请核对链接。")
+        finish(tr("配对地址发生跳转，请核对链接。"))
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didOpenWithProtocol protocol: String?) {
         guard let identity, webSocketTask === socket, phase == .opening else { return }
         guard lanPin == nil || pinVerified else {
-            finish("未能确认 Mac 的局域网证书，请重新扫码。")
+            finish(tr("未能确认 Mac 的局域网证书，请重新扫码。"))
             return
         }
         self.identity = identity.withoutToken()
@@ -248,12 +248,12 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        finish("连接已结束，请检查 Mac 主机状态。", retry: true)
+        finish(tr("连接已结束，请检查 Mac 主机状态。"), retry: true)
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask,
                     didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
-        finish("主机已断开。", retry: true, code: closeCode.rawValue)
+        finish(tr("主机已断开。"), retry: true, code: closeCode.rawValue)
     }
 
     private func next() {
@@ -262,14 +262,14 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             worker.async {
                 guard self.socket != nil else { return }
                 guard case .success(let message) = result else {
-                    self.finish("未能接收画面，请检查主机。", retry: true)
+                    self.finish(tr("未能接收画面，请检查主机。"), retry: true)
                     return
                 }
                 self.next()
                 switch message {
                 case .data(let data):
                     guard self.phase == .watching, data.count > 13 else {
-                        self.finish("无效的视频数据。")
+                        self.finish(tr("无效的视频数据。"))
                         return
                     }
                     self.send(.string("ack:\(data.word(0))"))
@@ -279,7 +279,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
                     }
                 case .string(let text):
                     self.handle(text)
-                @unknown default: self.finish("不支持的主机协议。")
+                @unknown default: self.finish(tr("不支持的主机协议。"))
                 }
             }
         }
@@ -290,7 +290,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             guard let self, audio || error != nil else { return }
             worker.async {
                 if audio { self.inflight -= 1 }
-                if error != nil { self.finish("网络已中断。", retry: true) }
+                if error != nil { self.finish(tr("网络已中断。"), retry: true) }
             }
         }
     }
@@ -310,7 +310,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         case .challenge:
             guard type == "challenge", let nonce = object["nonce"] as? String,
                   let proof = try? identity?.signature(nonce: nonce) else {
-                finish("无效的配对请求。")
+                finish(tr("无效的配对请求。"))
                 return
             }
             phase = .verifying
@@ -318,7 +318,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             return
         case .verifying:
             guard type == "ready", let identity else {
-                finish("设备验证未通过，请检查配对状态。")
+                finish(tr("设备验证未通过，请检查配对状态。"))
                 return
             }
             phase = .watching
@@ -340,7 +340,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             if (object["denied"] as? UInt32) == active { cancelTalk() }
         }
         if type == "skydive" {
-            if let (ok, message) = commands.receipt(object) { report(ok, message) }
+            if let (ok, message) = commands.receipt(object) { report(ok, tr(message)) }
             return
         }
         guard type == "tick", let id = object["beacon"] as? UInt32, id > beacon else { return }
@@ -379,7 +379,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             guard self.socket?.state == .running, self.phase == .watching,
                   self.active == 0, self.now - tapped < 0.30,
                   let message = self.commands.issue(action, at: self.now) else {
-                self.report(false, "操作未发送，请确认连接并松开说话按钮。")
+                self.report(false, tr("操作未发送，请确认连接并松开说话按钮。"))
                 return
             }
             self.control(message)

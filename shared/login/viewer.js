@@ -7,6 +7,31 @@ import {monitors} from './displays.mjs';
 initLogging("none");
 
 const el = id => document.getElementById(id);
+let english=false;
+function setLanguage(value) {
+    if(session || closed)return;
+    english=value==='en';
+    document.documentElement.lang=english?'en':'zh-Hans';
+    const label=(cn,en)=>english?en:cn;
+    document.title=label('Mac 屏幕共享','Mac Screen Sharing');
+    el('waiting').querySelector('h1').textContent=label('连接屏幕共享','Connecting to Screen Sharing');
+    el('waiting').querySelector('p').textContent=label('正在与已配对的 Mac 建立连接…','Connecting to your paired Mac…');
+    el('login').querySelector('h1').textContent=label('登录这台 Mac','Sign in to your Mac');
+    el('login').querySelector('p').textContent=label('使用正在运行 Skydive 的本地 Mac 用户。凭据仅用于本次系统认证。','Use the Mac account running Skydive. Credentials are used only for this sign-in.');
+    el('account').parentElement.firstChild.nodeValue=label('Mac 账户名称','Mac account name');
+    el('pass').parentElement.firstChild.nodeValue=label('登录密码','Password');
+    el('submit').textContent=label('登录 Mac','Sign In');
+    el('keyboard').textContent=label('键盘','Keys');
+    el('screen').textContent=label('切换屏幕','Display');
+    el('scale').textContent=label('原尺寸','1:1');
+    el('resume').textContent=label('切回高清','Resume HD');
+    el('keys').setAttribute('aria-label',label('向当前 Mac 登录窗口键入','Type in the Mac sign-in window'));
+    el('keys').placeholder=label('先轻点远端输入框','Select a Mac text field first');
+    el('backspace').textContent=label('退格','Delete');
+    el('enter').textContent=label('回车','Return');
+    document.body.style.visibility='visible';
+}
+
 const ios=window.webkit?.messageHandlers?.skydive;
 let port=null, session=null, closed=false, authenticated=false, hidden=false, submitted=false;
 let pendingLogin=false, handoffTimer=null, locked=null;
@@ -75,7 +100,7 @@ class MacSession extends RFB {
         const screens=this.screens();
         el('screen').hidden=screens.length<2;
         if(chosen>screens.length)chosen=0;
-        el('screen').textContent=chosen===screens.length?'全部屏幕':'屏幕 '+(chosen+1)+'/'+screens.length;
+        el('screen').textContent=chosen===screens.length?(english?'All':'全部屏幕'):(english?'Display ':'屏幕 ')+(chosen+1)+'/'+screens.length;
         const display=this._display;
         if(!display || !screens[chosen] || !this.scaleViewport)return super._updateClip();
         const [x,y,w,h]=screens[chosen];
@@ -170,7 +195,8 @@ function view(visible) {
 }
 function receive(value) {
     if(closed || typeof value!=='string')return;
-    if(value==="open")open();
+    if(value==="language:en" || value==="language:zh")setLanguage(value.slice(9));
+    else if(value==="open")open();
     else if(value==="close")finish("closed");
     else if(value==="check")checkDesktop();
     else if(value.startsWith("status:")) {
@@ -204,7 +230,7 @@ el('submit').onclick=()=>{
     const user=el('account').value.trim(),pass=el('pass').value;
     const valid=str=>str.length>0 && !str.includes('\0') && new TextEncoder().encode(str).length<=63;
     if(!valid(user)||!valid(pass)){
-        el('hint').textContent='请检查账户和密码。此认证方式每项最多 63 个 UTF-8 字节。';
+        el('hint').textContent=english?'Enter your account and password. Each field supports up to 63 UTF-8 bytes.':'请检查账户和密码。此认证方式每项最多 63 个 UTF-8 字节。';
         return;
     }
     submitted=true;
@@ -213,8 +239,8 @@ el('submit').onclick=()=>{
     el('account').value=el('pass').value='';
     el('login').hidden=true;
     el('waiting').hidden=false;
-    el('waiting').querySelector('h1').textContent="正在验证";
-    el('waiting').querySelector('p').textContent="等待 Mac 确认…";
+    el('waiting').querySelector('h1').textContent=english?"Signing in":"正在验证";
+    el('waiting').querySelector('p').textContent=english?"Waiting for the Mac…":"等待 Mac 确认…";
     session.sendCredentials({username:user,password:pass});
 };
 function checkDesktop() {
@@ -230,7 +256,7 @@ el('screen').onclick=()=>{
     session.dragViewport=false;
     session.clipViewport=false;
     session.scaleViewport=true;
-    el('scale').textContent='原尺寸';
+    el('scale').textContent=english?'1:1':'原尺寸';
     session.fitMonitor();
 };
 el('scale').onclick=()=>{
@@ -238,7 +264,7 @@ el('scale').onclick=()=>{
     session.scaleViewport=scale;
     session.clipViewport=!scale;
     session.dragViewport=!scale;
-    el('scale').textContent=scale?"原尺寸":"适应窗口";
+    el('scale').textContent=scale?(english?"1:1":"原尺寸"):(english?"Fit":"适应窗口");
 };
 el('keyboard').onclick=()=>{
     el('keybox').hidden=!el('keybox').hidden;

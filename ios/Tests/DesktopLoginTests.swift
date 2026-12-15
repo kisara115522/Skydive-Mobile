@@ -109,7 +109,7 @@ final class DesktopLoginTests: XCTestCase {
             XCTAssertEqual(pipe.connectionCount, 1, final)
             XCTAssertTrue(pipe.closed)
             XCTAssertEqual(pipe.writes, 1, "Only a version reply should have been sent")
-            XCTAssertTrue(final.contains("认证方式"), final)
+            XCTAssertTrue((final.contains("认证方式") || final.contains("authentication")), final)
             XCTAssertNil(viewer.superview)
         }
     }

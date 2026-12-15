@@ -5,7 +5,15 @@ final class App: UIResponder, UIApplicationDelegate {}
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
-    private let controller = RelayController()
+    private var controller = RelayController()
+
+    func useLanguage(_ code:String) {
+        guard code != AppLanguage.selection, let window else {return}
+        AppLanguage.choose(code)
+        controller=RelayController()
+        window.rootViewController=controller
+        controller.resume()
+    }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -24,7 +32,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
-        controller.disconnect("会话已停止。")
+        controller.disconnect(tr("会话已停止。"))
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {

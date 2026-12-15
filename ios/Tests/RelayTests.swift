@@ -9,6 +9,23 @@ import ImageIO
 final class RelayTests: XCTestCase {
     private let token = String(repeating: "x", count: 32)
 
+    @MainActor
+    func testBothLanguagesAndNativeGuide() throws {
+        let original=AppLanguage.selection
+        defer { AppLanguage.choose(original) }
+        for code in ["en","zh"] {
+            AppLanguage.choose(code)
+            let english=code=="en"
+            XCTAssertEqual(AppLanguage.english,english)
+            XCTAssertEqual(SkydiveAction.listen.title,english ? "Start Listening":"开始监听")
+            XCTAssertEqual(SkydiveAction.end.title,english ? "End Listening":"结束监听")
+            XCTAssertEqual(tr("按住说话"),english ? "Hold to Talk":"按住说话")
+            let steps=try GuideStep.load()
+            XCTAssertEqual(steps.first?.title,english ? "Allow Screen Recording on your Mac":"先在 Mac 上允许录屏")
+            for step in steps {XCTAssertNotNil(step.picture,step.image)}
+        }
+    }
+
     func testOfflineGuideIsPackaged() throws {
         let steps=try GuideStep.load()
         XCTAssertEqual(steps.count,9)
@@ -393,7 +410,7 @@ final class RelayTests: XCTestCase {
         XCTAssertTrue(player.isHidden)
         XCTAssertNil(surface.superview)
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
-        let recheck = try XCTUnwrap(controls.first { $0.configuration?.title == "检查并重连" })
+        let recheck = try XCTUnwrap(controls.first { $0.configuration?.title == tr("检查并重连") })
         XCTAssertFalse(recheck.isHidden)
         controller.suspend()
         controller.background()
@@ -480,9 +497,9 @@ final class RelayTests: XCTestCase {
         let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
         let first = try XCTUnwrap(views.compactMap { $0 as? VideoSurface }.first)
         let stage = try XCTUnwrap(first.superview)
-        let reconnect = try XCTUnwrap(buttons.first { $0.configuration?.title == "重新连接" })
+        let reconnect = try XCTUnwrap(buttons.first { $0.configuration?.title == tr("重新连接") })
         let shade = try XCTUnwrap(reconnect.superview?.superview)
-        let rotate = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "切换横竖屏" })
+        let rotate = try XCTUnwrap(buttons.first { $0.accessibilityLabel == tr("切换横竖屏") })
         controller.connect(pair, once:true)
         for _ in 0..<50 where !home.isHidden { try await Task.sleep(for:.milliseconds(80)) }
         XCTAssertTrue(home.isHidden)
@@ -518,17 +535,17 @@ final class RelayTests: XCTestCase {
         func collect(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(collect) }
         let views = collect(root)
         let surface = try XCTUnwrap(views.compactMap { $0 as? VideoSurface }.first)
-        let disconnect = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.configuration?.title == "断开" })
-        let rotate = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "切换横竖屏" })
+        let disconnect = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.configuration?.title == tr("断开") })
+        let rotate = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == tr("切换横竖屏") })
         let stage = try XCTUnwrap(surface.superview)
-        let remote = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Skydive 操作" })
+        let remote = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == tr("Skydive 操作") })
         XCTAssertTrue(remote.isHidden)
         let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
         XCTAssertEqual(controller.supportedInterfaceOrientations, .portrait)
         controller.connect(pairing)
         XCTAssertFalse(home.isHidden, "Keep home on top until a frame is ready")
         XCTAssertFalse(controller.prefersStatusBarHidden)
-        XCTAssertTrue(views.compactMap { $0 as? UIButton }.contains { !$0.isHidden && $0.configuration?.title == "取消连接" })
+        XCTAssertTrue(views.compactMap { $0 as? UIButton }.contains { !$0.isHidden && $0.configuration?.title == tr("取消连接") })
         defer { controller.disconnect("测试已结束") }
         for _ in 0..<50 {
             if home.isHidden && !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
@@ -538,7 +555,7 @@ final class RelayTests: XCTestCase {
         XCTAssertTrue(controller.supportedInterfaceOrientations.contains(.landscapeRight))
         XCTAssertFalse(stage.isHidden)
         XCTAssertFalse(remote.isHidden)
-        XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听"])
+        XCTAssertEqual(remote.menu?.children.map { $0.title }, [tr("打开 Skydive"), tr("开始监听"), tr("结束监听")])
         XCTAssertEqual(surface.display.videoGravity, .resizeAspect)
         XCTAssertEqual(surface.display.sampleBufferRenderer.status, .rendering)
         let before = stage.bounds.size
@@ -577,11 +594,11 @@ final class RelayTests: XCTestCase {
         XCTAssertTrue(stage.isHidden)
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         let buttons = collect(root).compactMap { $0 as? UIButton }
-        let more = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "更多选项" })
-        let connect = try XCTUnwrap(buttons.first { $0.configuration?.title == "连接 Mac" })
-        let forget = try XCTUnwrap(buttons.first { $0.configuration?.title == "忘记此 Mac" })
-        let scan = try XCTUnwrap(buttons.first { $0.configuration?.title == "扫码更换 Mac" })
-        let photo = try XCTUnwrap(buttons.first { $0.configuration?.title == "从相册识别" })
+        let more = try XCTUnwrap(buttons.first { $0.accessibilityLabel == tr("更多选项") })
+        let connect = try XCTUnwrap(buttons.first { $0.configuration?.title == tr("连接 Mac") })
+        let forget = try XCTUnwrap(buttons.first { $0.configuration?.title == tr("忘记此 Mac") })
+        let scan = try XCTUnwrap(buttons.first { $0.configuration?.title == tr("扫码更换 Mac") })
+        let photo = try XCTUnwrap(buttons.first { $0.configuration?.title == tr("从相册识别") })
         XCTAssertFalse(connect.isHidden)
         XCTAssertTrue(photo.superview?.isHidden == true)
         XCTAssertTrue(forget.isHidden && scan.isHidden)

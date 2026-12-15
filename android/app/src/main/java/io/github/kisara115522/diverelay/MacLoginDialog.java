@@ -1,5 +1,7 @@
 package io.github.kisara115522.diverelay;
 
+import static io.github.kisara115522.diverelay.Language.tr;
+
 import android.app.Dialog;
 import android.view.*;
 import android.widget.*;
@@ -23,7 +25,7 @@ final class MacLoginDialog {
     private final Events events;
     private final Handler main=new Handler(Looper.getMainLooper());
     private boolean closed,connected,checking,playing;
-    private final Runnable timeout=()->end("登录超时。请重新检查 Mac 屏幕共享。");
+    private final Runnable timeout=()->end(tr("登录超时。请重新检查 Mac 屏幕共享。"));
 
     MacLoginDialog(MainActivity app,String origin,String peer,Events events) {
         this.peer=peer;
@@ -49,18 +51,18 @@ final class MacLoginDialog {
         var top=app.box(false);
         top.setPadding(app.dp(14),app.dp(8),app.dp(12),app.dp(8));
         var titles=app.box(true);
-        status=app.text("Mac 用户登录",16,MainActivity.MINT,true);
+        status=app.text(tr("Mac 用户登录"),16,MainActivity.MINT,true);
         titles.addView(status);
         var name=app.text(host,12,MainActivity.DIM,false);
         name.setMaxLines(2);
         titles.addView(name);
         app.grow(top,titles);
-        switchHD=app.button("切回高清",false,v->canvasCheck());
+        switchHD=app.button(tr("切回高清"),false,v->canvasCheck());
         switchHD.setTextColor(MainActivity.MINT);
         switchHD.setVisibility(View.GONE);
         top.addView(switchHD);
         app.gap(top,6);
-        top.addView(app.button("断开",false,v->requestDisconnect()));
+        top.addView(app.button(tr("断开"),false,v->requestDisconnect()));
         content.addView(top,MainActivity.MATCH,MainActivity.WRAP);
         canvas=new LoginCanvas(app,this::event);
         content.addView(canvas,new LinearLayout.LayoutParams(-1,0,1));
@@ -72,14 +74,14 @@ final class MacLoginDialog {
                 main.removeCallbacks(timeout);main.postDelayed(timeout,120000);
             }
             canvas.deliver(msg);
-        }),()->main.post(()->end("屏幕共享连接中断，请检查 Tailscale 和 Mac 设置。")));
+        }),()->main.post(()->end(tr("屏幕共享连接中断，请检查 Tailscale 和 Mac 设置。"))));
     }
 
     void open(){
         dialog.show();
         dialog.getWindow().setLayout(-1,-1);
         main.postDelayed(timeout,16000);
-        try {canvas.load();} catch(Exception e) {end("无法载入登录组件，可使用外部查看器。");}
+        try {canvas.load();} catch(Exception e) {end(tr("无法载入登录组件，可使用外部查看器。"));}
     }
 
     private void event(String message) {
@@ -89,17 +91,17 @@ final class MacLoginDialog {
         }
         switch(message) {
             case "ready":
-                if(!origin.equals(Pairing.saved(app))){end("配对已变更");return;}
-                if(watch!=null){end("请重新确认 Mac 连接。");return;}
+                if(!origin.equals(Pairing.saved(app))){end(tr("配对已变更"));return;}
+                if(watch!=null){end(tr("请重新确认 Mac 连接。"));return;}
                 try {
                     watch=new DesktopWatch(app,origin,peer,canvas::deliver,()->{if(!closed)pipe.open(origin,peer);},
-                        ()->end("Mac 登录授权已断开，请确认主机已更新并重新连接。"));
-                } catch(RuntimeException e){end("请重新检查 Mac 配对和主机状态。");}
+                        ()->end(tr("Mac 登录授权已断开，请确认主机已更新并重新连接。")));
+                } catch(RuntimeException e){end(tr("请重新检查 Mac 配对和主机状态。"));}
                 break;
             case "next":pipe.read();break;
             case "authenticated":
                 connected=true;
-                status.setText("解锁后自动切回高清");
+                status.setText(tr("解锁后自动切回高清"));
                 switchHD.setVisibility(View.VISIBLE);
                 main.removeCallbacks(timeout);
                 main.postDelayed(timeout,300000);
@@ -109,13 +111,13 @@ final class MacLoginDialog {
                 checking=true;
                 hideWarning();
                 switchHD.setEnabled(false);
-                status.setText("正在检查 Mac 桌面…");
+                status.setText(tr("正在检查 Mac 桌面…"));
                 events.checkDesktop();break;
-            case "closed":end("屏幕共享已结束");break;
-            case "viewerTimeout":end("登录页加载超时，请点「检查并重连」后重试。");break;
-            case "unsupported":end("Mac 屏幕共享未提供兼容的账户认证方式。请检查共享设置与 Mac 用户权限。");break;
-            case "failure":end("登录未完成。请确认 Mac 账户和共享权限。");break;
-            default:end("登录组件异常");
+            case "closed":end(tr("屏幕共享已结束"));break;
+            case "viewerTimeout":end(tr("登录页加载超时，请点「检查并重连」后重试。"));break;
+            case "unsupported":end(tr("Mac 屏幕共享未提供兼容的账户认证方式。请检查共享设置与 Mac 用户权限。"));break;
+            case "failure":end(tr("登录未完成。请确认 Mac 账户和共享权限。"));break;
+            default:end(tr("登录组件异常"));
         }
     }
 
@@ -129,15 +131,15 @@ final class MacLoginDialog {
 
     void requestDisconnect(){
         if(closed || warning!=null)return;
-        if(!connected){end("已取消登录");return;}
+        if(!connected){end(tr("已取消登录"));return;}
         var builder=new android.app.AlertDialog.Builder(app)
-            .setTitle("断开后 Mac 可能重新锁屏")
-            .setMessage(playing ? "当前高清画面需要保留屏幕共享连接。断开将同时结束观看。" :
-                "登录完成后将自动切回高清并保留共享连接。如需继续观看，请保留连接。")
-            .setNegativeButton("断开会话",(d,i)->end("已断开，Mac 可能已重新锁屏。"))
+            .setTitle(tr("断开后 Mac 可能重新锁屏"))
+            .setMessage(playing ? tr("当前高清画面需要保留屏幕共享连接。断开将同时结束观看。") :
+                tr("登录完成后将自动切回高清并保留共享连接。如需继续观看，请保留连接。"))
+            .setNegativeButton(tr("断开会话"),(d,i)->end(tr("已断开，Mac 可能已重新锁屏。")))
             .setOnDismissListener(d->warning=null);
-        if(playing || checking)builder.setPositiveButton("保持连接",null);
-        else builder.setPositiveButton("切回高清",(d,i)->canvasCheck()).setNeutralButton("继续登录",null);
+        if(playing || checking)builder.setPositiveButton(tr("保持连接"),null);
+        else builder.setPositiveButton(tr("切回高清"),(d,i)->canvasCheck()).setNeutralButton(tr("继续登录"),null);
         warning=builder.show();
     }
 
@@ -151,13 +153,13 @@ final class MacLoginDialog {
         main.removeCallbacks(timeout);
         canvas.deliver("hide");
         dialog.hide();
-        app.toast("已切回高清。断开或切到后台可能使 Mac 重新锁屏。");
+        app.toast(tr("已切回高清。断开或切到后台可能使 Mac 重新锁屏。"));
     }
 
     void showAgain(String message){
         if(!checking())return;
         checking=false;
-        status.setText("解锁后自动切回高清");
+        status.setText(tr("解锁后自动切回高清"));
         switchHD.setEnabled(true);
         canvas.deliver("show");
         app.toast(message);

@@ -1,5 +1,7 @@
 package io.github.kisara115522.diverelay;
 
+import static io.github.kisara115522.diverelay.Language.tr;
+
 import android.media.MediaCodec;
 import android.media.MediaFormat;
 import android.os.Build;
@@ -81,7 +83,7 @@ final class Decoder {
                 handler.removeCallbacks(pump);
                 handler.postDelayed(pump,4);
             } catch (Exception err) {
-                listener.fail("解码失败，请在 Mac 尝试 --width 1280");
+                listener.fail(tr("解码失败，请在 Mac 尝试 --width 1280"));
             } finally {
                 pending.decrementAndGet();
                 if (!closed) ack.run();
@@ -93,7 +95,7 @@ final class Decoder {
         @Override public void run() {
             if (closed || codec==null) return;
             try { drain();handler.postDelayed(this,5); }
-            catch (IllegalStateException e) { listener.fail("解码器已停止"); }
+            catch (IllegalStateException e) { listener.fail(tr("解码器已停止")); }
         }
     };
 

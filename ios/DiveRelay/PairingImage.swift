@@ -10,10 +10,10 @@ enum PairingImage {
 
         var message: String {
             switch self {
-            case .unreadable: return "无法读取图片，请重新选取截图。"
-            case .missing: return "未识别到二维码，请选择清晰的截图。"
-            case .multiple: return "图片有多个二维码，请只保留 Mac 的配对码。"
-            case .invalid: return "不是有效的配对码，请从自己的 Mac 重新获取。"
+            case .unreadable: return tr("无法读取图片，请重新选取截图。")
+            case .missing: return tr("未识别到二维码，请选择清晰的截图。")
+            case .multiple: return tr("图片有多个二维码，请只保留 Mac 的配对码。")
+            case .invalid: return tr("不是有效的配对码，请从自己的 Mac 重新获取。")
             }
         }
     }

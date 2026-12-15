@@ -8,8 +8,8 @@ android {
         minSdk 29
         testInstrumentationRunner "io.github.kisara115522.diverelay.LoginInstrument"
         targetSdk 36
-        versionCode 6
-        versionName '0.4.2'
+        versionCode 8
+        versionName '0.4.3'
     }
     sourceSets.main.assets.srcDir("build/generated/loginAssets")
     compileOptions {
@@ -19,7 +19,7 @@ android {
 }
 tasks.register("loginAssets", Sync) {
     from(rootProject.file('../shared/login')) { include 'Viewer.html' }
-    from(rootProject.file('../shared/guide')) { into 'guide'; include '*.json','*.png' }
+    from(rootProject.file('../shared/guide')) { into 'guide'; include '*.json','*.png','en/*.png' }
     into(layout.buildDirectory.dir('generated/loginAssets'))
 }
 tasks.named("preBuild").configure { dependsOn("loginAssets") }
