@@ -144,6 +144,20 @@ public final class LoginInstrument extends Instrumentation {
         if("http://127.0.0.1:18861".equals(Pairing.saved(app)))
             runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
         check(Pairing.saved(app).isEmpty(),"use a fresh emulator without a saved host");
+        try(var file=app.getAssets().open("guide/steps.json");
+            var scanner=new java.util.Scanner(file,"UTF-8")){
+            var steps=new org.json.JSONArray(scanner.useDelimiter("\\A").next());
+            check(steps.length()==9,"offline guide");
+            for(int i=0;i<steps.length();i++){
+                String name=steps.getJSONObject(i).getString("image");
+                try(var image=app.getAssets().open("guide/"+name+".png")){
+                    var bounds=new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeStream(image,null,bounds);
+                    check(bounds.outWidth>0 && bounds.outHeight>0,"guide picture "+name);
+                }
+            }
+        }
         String code="/#"+"x".repeat(32);
         android.view.View landing=app.landing;
         runOnMainSync(()->app.connect("http://127.0.0.1:18862"+code));

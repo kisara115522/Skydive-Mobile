@@ -1,0 +1,79 @@
+import SwiftUI
+
+struct GuideStep: Decodable {
+    let title, body, image: String
+    let ios: String?
+    let actions: [String]
+
+    static func load() throws -> [GuideStep] {
+        guard let url=Bundle.main.url(forResource:"steps",withExtension:"json",subdirectory:"guide")
+        else { throw CocoaError(.fileNoSuchFile) }
+        return try JSONDecoder().decode([GuideStep].self,from:Data(contentsOf:url))
+    }
+
+    var picture: UIImage? {
+        guard let url=Bundle.main.url(forResource:image,withExtension:"png",subdirectory:"guide") else {return nil}
+        return UIImage(contentsOfFile:url.path)
+    }
+}
+
+struct SetupGuide: View {
+    let pages: [GuideStep]
+    let pick: (String) -> Void
+    @State private var index=0
+    @Environment(\.dismiss) private var dismiss
+    private let mint=Color(red:0.51,green:0.95,blue:0.78)
+    private let links=[
+        "tailscale":("下载 Tailscale","https://tailscale.com/download"),
+        "dns":("打开 DNS 控制台","https://login.tailscale.com/admin/dns"),
+        "source":("查看源码与安装步骤","https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login"),
+        "releases":("关注安装包更新","https://github.com/kisara115522/Skydive-Mobile/releases")
+    ]
+    private var step: GuideStep { pages[index] }
+    var body: some View {
+        VStack(spacing:12) {
+            HStack {
+                Menu {
+                    ForEach(pages.indices,id:\.self) { i in
+                        Button("\(i+1)  "+pages[i].title) {index=i}
+                    }
+                } label: {
+                    Label("图文教程   \(index+1) / \(pages.count)",systemImage:"list.bullet")
+                }
+                Spacer()
+                Button("关闭"){dismiss()}.foregroundStyle(.white)
+            }
+            ProgressView(value:Double(index+1),total:Double(pages.count))
+            ScrollView {
+                VStack(alignment:.leading,spacing:16) {
+                    Text(step.title).font(.title2.bold())
+                    Text([step.body,step.ios].compactMap{$0}.joined(separator:"\n\n"))
+                        .font(.body).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
+                    ForEach(step.actions,id:\.self) { action in
+                        if let (title,address)=links[action],let url=URL(string:address) {
+                            Link(destination:url){Label(title,systemImage:"arrow.up.right.square")}
+                        } else if action=="settings" {
+                            Button("打开本机设置"){
+                                UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
+                            }
+                        } else if action=="scan" || action=="photo" {
+                            Button(action=="scan" ? "扫码配对":"从相册识别") {pick(action)}
+                        }
+                    }.buttonStyle(.bordered).controlSize(.large)
+                    if let picture=step.picture {
+                        Image(uiImage:picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
+                            .accessibilityLabel("操作截图 · "+step.title)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
+            }.id(index)
+            HStack {
+                Button("上一步"){index-=1}.disabled(index==0).buttonStyle(.bordered)
+                Spacer()
+                Button(index+1==pages.count ? "完成":"下一步") {
+                    if index+1==pages.count {dismiss()} else {index+=1}
+                }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            }.controlSize(.large)
+        }.padding(20).background(Color(red:0.044,green:0.065,blue:0.077).ignoresSafeArea())
+            .tint(mint).preferredColorScheme(.dark)
+    }
+}

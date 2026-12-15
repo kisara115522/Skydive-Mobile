@@ -20,6 +20,9 @@ targets:
       - path: DiveRelay
       - path: ../shared/login/Viewer.html
         buildPhase: resources
+      - path: ../shared/guide
+        type: folder
+        buildPhase: resources
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"

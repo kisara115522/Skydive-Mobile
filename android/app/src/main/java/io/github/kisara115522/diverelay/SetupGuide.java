@@ -1,0 +1,138 @@
+package io.github.kisara115522.diverelay;
+
+import android.app.Dialog;
+import android.content.Intent;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.provider.Settings;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.io.IOException;
+
+import static io.github.kisara115522.diverelay.MainActivity.*;
+
+/** Offline instructions shared with iPhone. Actions are fixed native controls. */
+final class SetupGuide {
+    private final MainActivity app;
+    private final Dialog dialog;
+    private final JSONArray pages;
+    private final ScrollView scroll;
+    private final LinearLayout content;
+    private final TextView position, previous, next;
+    private int index;
+
+    SetupGuide(MainActivity app) throws IOException, JSONException {
+        this.app=app;
+        try(var file=app.getAssets().open("guide/steps.json");
+            var scanner=new java.util.Scanner(file,"UTF-8")){
+            pages=new JSONArray(scanner.useDelimiter("\\A").next());
+        }
+        dialog=new Dialog(app,android.R.style.Theme_Material_NoActionBar);
+        var root=app.box(true);
+        root.setBackgroundColor(DARK);
+        root.setOnApplyWindowInsetsListener((v,i)->{
+            var safe=i.getSystemWindowInsets();
+            v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+            return i;
+        });
+        var header=app.box(false);
+        int edge=app.dp(20);
+        header.setPadding(edge,app.dp(14),edge,app.dp(10));
+        position=app.text("",16,MINT,true);
+        position.setMinHeight(app.dp(44));
+        position.setGravity(Gravity.CENTER_VERTICAL);
+        position.setOnClickListener(v->{
+            String[] labels=new String[pages.length()];
+            for(int n=0;n<labels.length;n++)labels[n]=(n+1)+"  "+pages.optJSONObject(n).optString("title");
+            new android.app.AlertDialog.Builder(app).setTitle("图文教程")
+                .setItems(labels,(d,i)->showPage(i)).show();
+        });
+        app.grow(header,position);
+        header.addView(app.button("关闭",false,v->dialog.dismiss()));
+        root.addView(header,MATCH,WRAP);
+        scroll=new ScrollView(app);
+        content=app.box(true);
+        content.setPadding(edge,app.dp(10),edge,edge);
+        scroll.addView(content,MATCH,WRAP);
+        root.addView(scroll,new LinearLayout.LayoutParams(MATCH,0,1));
+        var nav=app.box(false);
+        nav.setPadding(edge,app.dp(10),edge,app.dp(16));
+        previous=app.button("上一步",false,v->showPage(index-1));
+        next=app.button("下一步",true,v->{
+            if(index==pages.length()-1)dialog.dismiss();else showPage(index+1);
+        });
+        app.grow(nav,previous);app.gap(nav,10);app.grow(nav,next);
+        root.addView(nav,MATCH,WRAP);
+        dialog.setContentView(root);
+    }
+
+    void open(){
+        dialog.show();
+        dialog.getWindow().setLayout(MATCH,MATCH);
+        showPage(0);
+    }
+
+    void showPage(int number){
+        if(number<0 || number>=pages.length())return;
+        index=number;
+        var page=pages.optJSONObject(number);
+        position.setText("图文教程   "+(number+1)+" / "+pages.length()+"  ▾");
+        previous.setEnabled(index>0);
+        previous.setAlpha(index>0?1:.4f);
+        next.setText(number==pages.length()-1?"完成":"下一步");
+        content.removeAllViews();
+        content.addView(app.text(page.optString("title"),23,WHITE,true),app.lp(MATCH,WRAP,0));
+        String body=page.optString("body");
+        if(page.has("android"))body+="\n\n"+page.optString("android");
+        var copy=app.text(body,15,WHITE,false);
+        copy.setLineSpacing(app.dp(4),1);
+        content.addView(copy,app.lp(MATCH,WRAP,14));
+        var actions=page.optJSONArray("actions");
+        for(int n=0;n<actions.length();n++){
+            String key=actions.optString(n);
+            String title=switch(key){
+                case "scan" -> "扫描配对码";
+                case "photo" -> "从相册识别";
+                case "settings" -> "打开本机设置";
+                case "dns" -> "打开 DNS 控制台 ↗";
+                case "tailscale" -> "下载 Tailscale ↗";
+                case "source" -> "查看源码与安装步骤 ↗";
+                case "releases" -> "关注安装包更新 ↗";
+                default -> null;
+            };
+            if(title!=null)content.addView(app.button(title,false,v->action(key)),app.lp(MATCH,WRAP,10));
+        }
+        var image=new ImageView(app);
+        image.setContentDescription("操作截图 · "+page.optString("title"));
+        image.setAdjustViewBounds(true);
+        try(var file=app.getAssets().open("guide/"+page.optString("image")+".png")){
+            image.setImageBitmap(BitmapFactory.decodeStream(file));
+            content.addView(image,app.lp(MATCH,WRAP,16));
+        }catch(IOException e){app.toast("截图加载失败，请按上方文字继续");}
+        scroll.post(()->scroll.scrollTo(0,0));
+    }
+
+    private void action(String key){
+        switch(key){
+            case "scan": dialog.dismiss();app.scan();return;
+            case "photo": dialog.dismiss();app.pickImage();return;
+            case "settings": openSettings(app);return;
+        }
+        String url=switch(key){
+            case "tailscale" -> "https://tailscale.com/download";
+            case "dns" -> "https://login.tailscale.com/admin/dns";
+            case "source" -> "https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login";
+            case "releases" -> "https://github.com/kisara115522/Skydive-Mobile/releases";
+            default -> null;
+        };
+        if(url!=null)try {app.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
+        catch(android.content.ActivityNotFoundException e){app.toast("请在浏览器打开 "+url);}
+    }
+
+    static void openSettings(MainActivity app){
+        try {app.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package",app.getPackageName(),null)));}
+        catch(android.content.ActivityNotFoundException e){app.toast("系统设置 → 应用 → Skydive Mobile → 权限");}
+    }
+}

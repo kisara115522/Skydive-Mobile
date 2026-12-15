@@ -15,6 +15,8 @@
 		4CA50698695737DE4F052228 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB5A5373ED6569F2355D8819 /* Video.swift */; };
 		569DD120DA3789A508D89EE3 /* Viewer.html in Resources */ = {isa = PBXBuildFile; fileRef = DFCDFB5654EA6E09AF9604ED /* Viewer.html */; };
 		7167D403F459B4275FA6D3C3 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41623F151AFE29A3AF20CC23 /* App.swift */; };
+		97F116CEEEC251B407D3DAF1 /* guide in Resources */ = {isa = PBXBuildFile; fileRef = 706FD83598A7599C5A8DEE03 /* guide */; };
+		B40ACEA36D2B3B8410902F93 /* SetupGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388F34FF61B07D12B7D839A0 /* SetupGuide.swift */; };
 		D833C949276D68E58EC07D82 /* RemoteLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */; };
 		E0942E198AF062DE999187DB /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */; };
 		E1A21E080B8160218C9B471D /* DesktopViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEAC44BD7D528E6381331857 /* DesktopViewer.swift */; };
@@ -33,12 +35,14 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		388F34FF61B07D12B7D839A0 /* SetupGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuide.swift; sourceTree = "<group>"; };
 		41623F151AFE29A3AF20CC23 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		5C967FFF59CCC88914761BB7 /* DesktopTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTransport.swift; sourceTree = "<group>"; };
 		61D51BC9D043075810E86FFA /* Relay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Relay.swift; sourceTree = "<group>"; };
 		68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		6D656E5DB23D91EB46E346EB /* PairingImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingImage.swift; sourceTree = "<group>"; };
 		6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayController.swift; sourceTree = "<group>"; };
+		706FD83598A7599C5A8DEE03 /* guide */ = {isa = PBXFileReference; lastKnownFileType = folder; name = guide; path = ../shared/guide; sourceTree = SOURCE_ROOT; };
 		907DA0D528C79CC3495080DC /* Microphone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Microphone.swift; sourceTree = "<group>"; };
 		A7D898B75313A4BF42D54D4C /* DesktopLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopLoginTests.swift; sourceTree = "<group>"; };
 		ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteLogin.swift; sourceTree = "<group>"; };
@@ -73,6 +77,7 @@
 		A30B89DDE579576FB61AE96C /* shared */ = {
 			isa = PBXGroup;
 			children = (
+				706FD83598A7599C5A8DEE03 /* guide */,
 				D5924B7AAABE4B982A5A58EE /* login */,
 			);
 			path = shared;
@@ -118,6 +123,7 @@
 				61D51BC9D043075810E86FFA /* Relay.swift */,
 				6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */,
 				ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */,
+				388F34FF61B07D12B7D839A0 /* SetupGuide.swift */,
 				EB5A5373ED6569F2355D8819 /* Video.swift */,
 			);
 			path = DiveRelay;
@@ -205,6 +211,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				569DD120DA3789A508D89EE3 /* Viewer.html in Resources */,
+				97F116CEEEC251B407D3DAF1 /* guide in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -233,6 +240,7 @@
 				203FDBE285DEEEAEF98C409B /* Relay.swift in Sources */,
 				F69AEC00390B589A9CAFC469 /* RelayController.swift in Sources */,
 				D833C949276D68E58EC07D82 /* RemoteLogin.swift in Sources */,
+				B40ACEA36D2B3B8410902F93 /* SetupGuide.swift in Sources */,
 				4CA50698695737DE4F052228 /* Video.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

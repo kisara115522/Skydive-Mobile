@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import AVFoundation
 import VisionKit
 import PhotosUI
@@ -74,6 +75,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private let more = button("", "ellipsis")
     private let pasteLink = button("粘贴链接", "doc.on.clipboard")
     private let photoCode = button("从相册识别", "photo.on.rectangle")
+    private let guide = button("图文教程", "book")
     private let alternatives = UIStackView()
     private var imageSelection: UUID?
     private var imageLoading: Progress?
@@ -212,6 +214,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         heading.minimumScaleFactor = 0.8
         heading.numberOfLines = 1
         scan.addTarget(self, action: #selector(startScan), for: .touchUpInside)
+        guide.addAction(UIAction { [weak self] _ in self?.showGuide() }, for:.touchUpInside)
         photoCode.addAction(UIAction { [weak self] _ in self?.pickScreenshot() }, for: .touchUpInside)
         alternatives.distribution = .fillEqually
         alternatives.spacing = 10
@@ -239,12 +242,13 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         landing.axis = .vertical
         landing.alignment = .fill
         landing.spacing = 12
-        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, loginHelp, exitLock, scan, alternatives, forget, privacyText] as [UIView] {
+        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, loginHelp, exitLock, scan, alternatives, forget, guide, privacyText] as [UIView] {
             landing.addArrangedSubview(v)
         }
         landing.setCustomSpacing(32, after: image)
         landing.setCustomSpacing(36, after: info)
-        landing.setCustomSpacing(22, after: alternatives)
+        landing.setCustomSpacing(12, after: alternatives)
+        guide.heightAnchor.constraint(greaterThanOrEqualToConstant:46).isActive=true
         landing.setCustomSpacing(22, after: loginHelp)
         for action in [connectSaved, cancelRetry, loginHelp, exitLock, scan, pasteLink, photoCode, forget] {
             action.configuration?.background.cornerRadius = 17
@@ -278,6 +282,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         let pending = relay != nil && !framesReceived
         let retrying = retryTicket != nil || pending
+        guide.isHidden = retrying
         cancelRetry.configuration?.title = pending ? "取消连接" : "取消重连"
         if !hasSavedHost || retrying { expanded = false }
         more.isHidden = !hasSavedHost || retrying
@@ -738,9 +743,36 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
     }
 
+    private func showGuide() {
+        guard !inactive, relay == nil, presentedViewController == nil,
+              let pages=try? GuideStep.load(), !pages.isEmpty else {return}
+        cancelImage()
+        let sheet=UIHostingController(rootView:SetupGuide(pages:pages) { [weak self] action in
+            self?.dismiss(animated:true) { [weak self] in
+                if action=="scan" {self?.startScan()} else {self?.pickScreenshot()}
+            }
+        })
+        present(sheet,animated:true)
+    }
+
+    private func permissionHelp(_ text:String) {
+        guard presentedViewController==nil else {return}
+        let prompt=UIAlertController(title:"打开本机设置",message:text,preferredStyle:.alert)
+        prompt.addAction(UIAlertAction(title:"前往设置",style:.default) { _ in
+            UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
+        })
+        prompt.addAction(UIAlertAction(title:"稍后",style:.cancel))
+        present(prompt,animated:true)
+    }
+
     @objc private func startScan() {
         cancelImage()
         if retryTicket != nil { disconnect("已取消重连。") }
+        guard relay==nil, presentedViewController==nil else {return}
+        if AVCaptureDevice.authorizationStatus(for:.video) == .denied {
+            permissionHelp("打开「相机」后再扫码。也可以点「从相册识别」选择配对码截图。")
+            return
+        }
         guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
             info.text = "当前无法扫码，请授权相机或粘贴链接。"
             return
@@ -828,7 +860,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                 desktop.keepReadOnly()
                 self.showNotice("高清画面已恢复 · 屏幕共享保持只读", color: mint)
             }
-            if once, f.frames > 0, !self.saveFailed, self.desktop == nil { self.allowReconnect = true }
+            // A one-shot lock check ends at the first live frame, even if the
+            // screen-sharing session stays open read-only behind the player.
+            if once, f.frames > 0, !self.saveFailed { self.allowReconnect = true }
             self.render(f)
         }
         connection.interrupted = { [weak self, weak connection] in
@@ -929,12 +963,16 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     @objc private func pressDown() {
         guard let relay, mode != .off, framesReceived, !held else { return }
         guard micGranted else {
+            if AVAudioApplication.shared.recordPermission == .denied {
+                permissionHelp("打开「麦克风」，回到画面后重新按住说话。")
+                return
+            }
             AVAudioApplication.requestRecordPermission { [weak self] allowed in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.micGranted = allowed
                     self.updateTalk()
-                    if !allowed { self.tip.text = "请在系统设置中允许麦克风访问" }
+                    if !allowed { self.permissionHelp("打开「麦克风」，回到画面后重新按住说话。") }
                 }
             }
             return

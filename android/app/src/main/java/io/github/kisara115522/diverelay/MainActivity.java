@@ -206,6 +206,11 @@ public final class MainActivity extends Activity {
         help.setGravity(Gravity.CENTER);
         help.setMinHeight(dp(42));
         home.addView(help,lp(MATCH,WRAP,10));
+        actions.addView(button("图文教程",false,v->{
+            cancelRetry();
+            try {new SetupGuide(this).open();}
+            catch(Exception e){toast("请在 Mac 打开「新手引导」");}
+        }),lp(MATCH,dp(46),12));
     }
 
     void setConnecting(boolean pending){
@@ -342,7 +347,17 @@ public final class MainActivity extends Activity {
         var clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
         CharSequence value=clip!=null && clip.getItemCount()>0 ? clip.getItemAt(0).getText():null;
         if(value==null || value.length()>2048){help.setText("请先复制 Mac 上的配对链接");return;}
-        connect(value.toString());
+        confirmHost(value.toString());
+    }
+    void confirmHost(String raw){
+        if(isFinishing() || isDestroyed() || connecting || live)return;
+        try{
+            String address=new Pairing(this,raw).origin;
+            new android.app.AlertDialog.Builder(this).setTitle("确认 Mac 地址")
+                .setMessage(address+"\n"+(homeKnown?"连接成功后将替换已配对的 Mac。":"确认这是你自己 Mac 上的地址。"))
+                .setPositiveButton("连接",(d,i)->connect(raw))
+                .setNegativeButton("取消",null).show();
+        }catch(RuntimeException e){help.setText("请使用 Mac 主机生成的完整配对链接");}
     }
 
     private static final int PICK_IMAGE=128;
@@ -371,10 +386,7 @@ public final class MainActivity extends Activity {
                 ui.post(()->{
                     if(isFinishing() || isDestroyed() || generation!=screenId)return;
                     help.setText("仅在按住时发送语音");
-                    new android.app.AlertDialog.Builder(this).setTitle("配对这台 Mac？")
-                        .setMessage(uri.getHost()+"\n\n请确认这是你自己的 Mac。照片只在本机识别。")
-                        .setPositiveButton("配对",(d,i)->connect(text))
-                        .setNegativeButton("取消",null).show();
+                    confirmHost(text);
                 });
             } catch (Exception ex) {
                 ui.post(()->{if(generation==screenId)help.setText("请选一张只含一个清晰配对码的图片");});
@@ -384,8 +396,26 @@ public final class MainActivity extends Activity {
 
     void scan() {
         GmsBarcodeScanning.getClient(this).startScan()
-            .addOnSuccessListener(code->{if(code.getRawValue()!=null)connect(code.getRawValue());})
-            .addOnFailureListener(e->help.setText("扫码服务不可用，请从相册识别或粘贴链接。"));
+            .addOnSuccessListener(code->{if(code.getRawValue()!=null)confirmHost(code.getRawValue());})
+            .addOnFailureListener(e->{
+                if(isFinishing() || isDestroyed() || connecting || live)return;
+                new android.app.AlertDialog.Builder(this).setTitle("换种方式配对")
+                    .setMessage("扫码需要 Google Play 服务。也可以选一张 Mac 配对码截图，或粘贴配对链接。")
+                    .setPositiveButton("从相册识别",(d,i)->pickImage())
+                    .setNeutralButton("粘贴链接",(d,i)->pasteLink())
+                    .setNegativeButton("取消",null).show();
+            });
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+        super.onRequestPermissionsResult(code,permissions,results);
+        if(code!=60 || !live || isFinishing() || isDestroyed())return;
+        if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED){
+            toast("麦克风已就绪，重新按住即可说话");return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("开启手机麦克风")
+            .setMessage("在「权限 → 麦克风」选择「仅在使用中允许」，回到画面后再按住说话。")
+            .setPositiveButton("打开本机设置",(d,i)->SetupGuide.openSettings(this))
+            .setNegativeButton("继续观看",null).show();
     }
     void connect(String raw) {
         if(link!=null || live || connecting || isFinishing() || isDestroyed())return;
@@ -556,7 +586,7 @@ public final class MainActivity extends Activity {
                 desktop.showAgain("高清连接未就绪，请检查网络后再试。");
                 return;
             }
-            boolean interrupted=(live || offline!=null) && wantsConnection && foreground && !rejected
+            boolean interrupted=(live || offline!=null) && wantsConnection && foreground && !lockNotice && !rejected
                 && !Pairing.saved(MainActivity.this).isEmpty();
             if(desktop!=null){cancelRetry();endLogin();}
             if(interrupted){showOffline(reason);return;}

@@ -9,6 +9,16 @@ import ImageIO
 final class RelayTests: XCTestCase {
     private let token = String(repeating: "x", count: 32)
 
+    func testOfflineGuideIsPackaged() throws {
+        let steps=try GuideStep.load()
+        XCTAssertEqual(steps.count,9)
+        for step in steps {
+            XCTAssertNotNil(step.picture,step.image)
+            XCTAssertFalse(step.title.isEmpty || step.body.isEmpty)
+            XCTAssertTrue(Set(step.actions).isSubset(of:["tailscale","dns","source","releases","settings","photo","scan"]))
+        }
+    }
+
     /// Generate a screenshot in memory. No PhotoKit access or simulator photos.
     @MainActor
     private func screenshot(_ codes: [String]) throws -> CGImageSource {
@@ -473,7 +483,7 @@ final class RelayTests: XCTestCase {
         let reconnect = try XCTUnwrap(buttons.first { $0.configuration?.title == "重新连接" })
         let shade = try XCTUnwrap(reconnect.superview?.superview)
         let rotate = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "切换横竖屏" })
-        controller.connect(pair)
+        controller.connect(pair, once:true)
         for _ in 0..<50 where !home.isHidden { try await Task.sleep(for:.milliseconds(80)) }
         XCTAssertTrue(home.isHidden)
         rotate.sendActions(for:.touchUpInside)

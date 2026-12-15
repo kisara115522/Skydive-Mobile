@@ -19,6 +19,7 @@ android {
 }
 tasks.register("loginAssets", Sync) {
     from(rootProject.file('../shared/login')) { include 'Viewer.html' }
+    from(rootProject.file('../shared/guide')) { into 'guide'; include '*.json','*.png' }
     into(layout.buildDirectory.dir('generated/loginAssets'))
 }
 tasks.named("preBuild").configure { dependsOn("loginAssets") }
