@@ -75,6 +75,55 @@ final class RelayTests: XCTestCase {
         XCTAssertThrowsError(try PairingImage.parse([first, nil]).get())
     }
 
+    func testRemoteAddressUsesOnlySavedTailnetHost() throws {
+        let pair = try XCTUnwrap(Pairing("https://my-mac.dev123.ts.net:8443/#" + token))
+        let lock = MacLock(["sharing":true,"tailnet":true,"url":"screens://untrusted.invalid",
+                            "host":"untrusted.invalid","port":1234])
+        XCTAssertNil(SavedScreen(pair, lock: lock))
+        let remembered = pair.withoutToken()
+        let address = try XCTUnwrap(SavedScreen(remembered, lock: lock))
+        XCTAssertEqual(address.url.absoluteString, "screens://my-mac.dev123.ts.net")
+        XCTAssertNil(address.url.user)
+        XCTAssertNil(address.url.password)
+        XCTAssertNil(address.url.query)
+        XCTAssertNil(address.url.fragment)
+        XCTAssertNil(SavedScreen(remembered, lock: MacLock(["tailnet":false])))
+        XCTAssertNil(MacLock(["sharing":1]).sharing)
+        XCTAssertNil(MacLock(["sharing":"true"]).sharing)
+        for host in ["192.168.1.1", "mac.local", "ts.net", "badts.net", "host.ts.net",
+                     "mac.net.ts.net.attacker.org", "mac..ts.net", "-mac.test.ts.net", "mac.test.ts.net.",
+                     "foo@mac.dev.ts.net", "mac.dev.ts.net?password=bad", "bad_host.dev.ts.net",
+                     "mac.dev.ts.net/%2e", "mac.dev.ts.net:9000", "m%61c.dev.ts.net"] {
+            if let device = Pairing("https://\(host):8443/#" + token) {
+                XCTAssertNil(SavedScreen(device.withoutToken(), lock: lock), host)
+            }
+        }
+    }
+
+    func testLoginReturnIsExplicitAndOneShot() throws {
+        let a = try XCTUnwrap(Pairing("https://a.home.ts.net:8443/#" + token))
+        let b = try XCTUnwrap(Pairing("https://b.home.ts.net:8443/#" + token))
+        let first = try XCTUnwrap(SavedScreen(a.withoutToken(), lock: nil))
+        let second = try XCTUnwrap(SavedScreen(b.withoutToken(), lock: nil))
+        var event = LoginReturn()
+        XCTAssertFalse(event.consume(first))
+        event.begin(first)
+        event.didOpen(false)
+        event.didLeave()
+        XCTAssertFalse(event.consume(first))
+        event.begin(first)
+        event.didOpen(true)
+        XCTAssertFalse(event.consume(first))
+        event.didLeave()
+        XCTAssertFalse(event.consume(second))
+        XCTAssertFalse(event.consume(first))
+        event.begin(first)
+        event.didLeave()
+        event.didOpen(true)
+        XCTAssertTrue(event.consume(first))
+        XCTAssertFalse(event.consume(first))
+    }
+
     func testOriginAndCredentialSeparation() throws {
         let pair = try XCTUnwrap(Pairing("https://mac.example:8443/#" + token))
         XCTAssertEqual(pair.request.url?.absoluteString, "wss://mac.example:8443/stream")
@@ -278,6 +327,78 @@ final class RelayTests: XCTestCase {
             }
         }
         XCTAssertFalse(SecTrustEvaluateWithError(try trust(), nil))
+    }
+
+    @MainActor
+    func testLockNotificationAndBareClose() async throws {
+        let source = try await fixtureLink()
+        for scenario in ["L", "D", "C", "A"] {
+            let pair = try XCTUnwrap(Pairing(source.origin + "/#" + String(repeating: scenario, count: 32)))
+            let surface = VideoSurface()
+            let relay = Relay(surface.display.sampleBufferRenderer)
+            defer { relay.close() }
+            var stopped = false
+            var observedFrames = 0
+            relay.ended = { _ in stopped = true }
+            relay.feedback = { observedFrames = $0.frames }
+            relay.open(pair)
+            for _ in 0..<60 {
+                if stopped { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertTrue(stopped, scenario)
+            let state = try XCTUnwrap(relay.macLock, scenario)
+            XCTAssertEqual(state.sharing, scenario == "C" ? nil : scenario != "D", scenario)
+            XCTAssertEqual(state.tailnet, scenario == "C" ? nil : true, scenario)
+            XCTAssertFalse(relay.retryable)
+            XCTAssertEqual(observedFrames, scenario == "A" ? 5 : 0)
+        }
+    }
+
+    @MainActor
+    func testActiveLockDropsPlayerUntilUserChecks() async throws {
+        let source = try await fixtureLink()
+        let pair = try XCTUnwrap(Pairing(source.origin + "/#" + String(repeating: "A", count: 32)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let controller = try XCTUnwrap(scene.windows.first?.rootViewController as? RelayController)
+        let testStore = DeviceStore(account: UUID().uuidString)
+        let original = controller.store
+        controller.store = testStore
+        defer {
+            controller.disconnect("测试已结束")
+            try? testStore.forget()
+            controller.store = original
+        }
+        let root = try XCTUnwrap(controller.view)
+        func collect(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(collect) }
+        let views = collect(root)
+        let surface = try XCTUnwrap(views.compactMap { $0 as? VideoSurface }.first)
+        let player = try XCTUnwrap(surface.superview)
+        let controls = views.compactMap { $0 as? UIButton }
+        controller.connect(pair)
+        for _ in 0..<60 {
+            if player.isHidden { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertTrue(player.isHidden)
+        XCTAssertNil(surface.superview)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+        let recheck = try XCTUnwrap(controls.first { $0.configuration?.title == "检查并重连" })
+        XCTAssertFalse(recheck.isHidden)
+        controller.suspend()
+        controller.background()
+        controller.resume()
+        try await Task.sleep(for: .milliseconds(1300))
+        XCTAssertTrue(player.isHidden)
+        recheck.sendActions(for: .touchUpInside)
+        for _ in 0..<50 {
+            if !player.isHidden && (player.subviews.first as? VideoSurface)?.display.sampleBufferRenderer.status == .rendering {
+                break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertFalse(player.isHidden)
+        XCTAssertEqual((player.subviews.first as? VideoSurface)?.display.sampleBufferRenderer.status, .rendering)
     }
 
     @MainActor

@@ -33,7 +33,9 @@ final class HostModel: ObservableObject {
     private var startingID=UUID()
     private var commandBusy=false
     private var wasRunning=false
-    private var locked=false
+    @Published private(set) var locked=false
+    @Published private(set) var sharingDetected=false
+    @Published private(set) var checkedSharing=false
     private var asleep=false
     var statusChanged: ((String)->Void)?
     var onStopped: (() -> Void)?
@@ -67,6 +69,29 @@ final class HostModel: ObservableObject {
             }
         }
         screens=map
+        checkSharing()
+    }
+
+    func checkSharing() {
+        Task {
+            let available=await Task.detached(priority:.utility) { () -> Bool in
+                let p=Process()
+                p.executableURL=URL(fileURLWithPath:"/bin/launchctl")
+                p.arguments=["print","system/com.apple.screensharing"]
+                p.standardOutput=FileHandle.nullDevice
+                p.standardError=FileHandle.nullDevice
+                do {try p.run();p.waitUntilExit();return p.terminationStatus==0}
+                catch {return false}
+            }.value
+            sharingDetected=available
+            checkedSharing=true
+        }
+    }
+
+    func openSharingSettings() {
+        if let url=URL(string:"x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func setLogin(_ value:Bool) {
@@ -81,17 +106,23 @@ final class HostModel: ObservableObject {
     }
 
     func startOnLogin() {
-        if login && defaults.bool(forKey:"resume") && readyForScreen {start()}
+        let resume = CommandLine.arguments.contains("--resume")
+        guard (login || resume) && defaults.bool(forKey:"resume") && readyForScreen else {return}
+        start()
     }
     func suspend(locked lock:Bool?=nil, sleep:Bool?=nil) {
-        if let lock {locked=lock}
+        if let lock {
+            locked=lock
+            if lock {pairLink="";speaking=false;streaming=false}
+            send(lock ? "screen-lock":"screen-unlock")
+        }
         if let sleep {asleep=sleep}
-        if locked || asleep {
+        if asleep {
             if online || phase == .starting {wasRunning=true;stop(explicit:false)}
         } else { resumeIfNeeded() }
     }
     private func resumeIfNeeded() {
-        guard wasRunning && !locked && !asleep && !started else{return}
+        guard wasRunning && !asleep && !started else{return}
         wasRunning=false
         start()
     }
@@ -122,7 +153,7 @@ final class HostModel: ObservableObject {
         guard !started else {return}
         refresh()
         error="";note=""
-        guard !locked && !asleep else {error="请先唤醒并解锁这台 Mac。";return}
+        guard !asleep else {error="请先唤醒这台 Mac。";return}
         guard readyForScreen else {error="请先允许屏幕录制，并按系统提示重新打开应用。";return}
         guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请安装驱动并重启，或选择仅测音。";return}
         guard currentScreen=="main" || screens[currentScreen] != nil else {error="所选显示器已断开，请重新选择。";return}
@@ -178,9 +209,14 @@ final class HostModel: ObservableObject {
         case "ready":
             phase = .waiting
             defaults.set(true,forKey:"resume")
-            if mode=="mobile" && switchMic {changeInput()}
-            if launchSky {perform("open")}
+            locked=m["locked"] as? Bool ?? true
+            if !locked && mode=="mobile" && switchMic {changeInput()}
+            if !locked && launchSky {perform("open")}
         case "status":
+            let wasLocked=locked
+            locked=m["locked"] as? Bool ?? true
+            if locked {pairLink=""}
+            if wasLocked && !locked && mode=="mobile" && switchMic {changeInput()}
             active=m["active"] as? String ?? ""
             devices=m["devices"] as? [String] ?? []
             speaking=m["speaking"] as? Bool ?? false
@@ -190,7 +226,7 @@ final class HostModel: ObservableObject {
             if !active.isEmpty {pairLink=""}
             statusChanged?(speaking ? "talk" : active.isEmpty ? "waiting":"connected")
         case "pair":
-            guard phase == .waiting else {return}
+            guard phase == .waiting && !locked else {return}
             pairLink=m["link"] as? String ?? ""
             expires=Date().addingTimeInterval(300)
         case "expired": pairLink=""
@@ -210,6 +246,7 @@ final class HostModel: ObservableObject {
                let bytes=try? JSONSerialization.data(withJSONObject:["request":request,"ok":result.0,"message":result.1]),
                let line=String(data:bytes,encoding:.utf8) {send(line)}
         }
+        guard !locked && !asleep else {respond((false,"Mac 已锁定，请先完成系统登录。"));return}
         if request != nil && (!allowActions || !streaming || active.isEmpty || !online) {
             respond((false,"Mac 未允许操作，或画面还未就绪。"));return
         }
@@ -220,6 +257,7 @@ final class HostModel: ObservableObject {
         commandBusy=true
         Task {
             defer {commandBusy=false}
+            if locked || asleep {return}
             if request != nil && (startingID != id || !online || active != device || !allowActions) {return}
             switch action {
             case "open": respond(await Sky.launch())

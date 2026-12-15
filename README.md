@@ -2,7 +2,7 @@
 
 **Watch your Mac and talk to ChatGPT Skydive from Android or iPhone.** Skydive Mobile is an independent prototype, unaffiliated with OpenAI. It streams the Mac desktop to a native phone app. The menu bar host can open [Skydive](https://learn.chatgpt.com/docs/features/skydive) on demand and route push-to-talk audio through the included virtual microphone.
 
-出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一个 Tailscale 账号在线，Mac 保持唤醒、解锁并运行主机。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。触摸只改变观看范围，不会点击 Mac 上的内容。
+出门前扫码配对一次，之后用蜂窝网络或外面的 Wi-Fi 打开 App，点「连接 Mac」。两端保持同一 Tailscale 账号在线，Mac 保持唤醒并运行主机。需要在外面登录已锁定的 Mac，请提前完成[屏幕共享设置](mac/README.md#锁屏后远程登录)。手机看实时桌面，按住说话。竖屏完整显示，横屏自动适配，也可以手动切换。双击或双指放大，让 Mac 重新采集局部区域。触摸只改变观看范围，不会点击 Mac 上的内容。
 
 > **Early testing.** Android 15 emulator displayed a live Mac desktop. The iOS simulator passed a synthetic video and audio loopback. Physical phone latency, real microphone input, and Skydive acting on the forwarded voice still need validation. No App Store or Play Store release.
 
@@ -30,6 +30,16 @@ To build a local test package, clone this repo on an Apple Silicon Mac and run `
 4. Select **外出 · Tailscale** and **仅测音**, then click **启动主机 → 添加手机**. In the mobile app, scan the QR code, select a saved image with **从相册识别**, or paste the complete link. Images are decoded locally. Confirm the Mac address and keep the link private.
 5. Once connected, tap **Skydive → 打开 Skydive**. Voice start/end controls require Mac Accessibility permission, an identifiable Skydive button, and for starting voice, the phone mic as the default input. Only commands from the authenticated active viewer are accepted. Review the actual screen to confirm each action.
 
+### If the Mac locks while you are away
+
+Version 0.3 adds **远程登录** (remote desktop sign-in). Screen and microphone streaming stop on lock. A paired phone can still check the Mac’s status. New enrollment is suspended. A trusted remote desktop viewer handles the actual login. This requires setup **on the Mac before leaving**.
+
+1. In the Mac host, open **远程登录** → **打开共享设置**. Turn on [Apple Screen Sharing](https://support.apple.com/guide/mac-help/turn-screen-sharing-on-or-off-mh11848/mac) for your own Mac user only. Restrict access to trusted networks. Do not expose port 5900 publicly or enable a shared legacy VNC password.
+2. Use a trusted Mac-user-compatible viewer over your tailnet. On Android the app can hand off to AVNC or bVNC if installed. On iPhone configure a [saved Screens 5 connection](https://help.edovia.com/en/screens-5/features/url-schemes) first. Confirm the Mac address and authentication method in the viewer. Only the saved host name and the desktop port are needed. Never give your Mac password to Skydive Mobile.
+3. Sign in to your existing session and return. The app checks once and resumes with the microphone off. For a manual check use **检查并重连**. The saved device key answers a fresh challenge automatically.
+
+The handoff and reconnect logic were tested in simulators. The system service indicator cannot confirm account permissions, viewer compatibility, or external reachability. Test with cellular data before relying on this away from home. This flow does not handle shutdown, a sleeping host, or FileVault preboot.
+
 ### Optional command-line host
 
 Use this instead of the menu bar host for development. The CLI streams and handles pairing but does not expose the Skydive menu. Install Xcode tools and uv to use it.
@@ -43,7 +53,7 @@ cd Skydive-Mobile
 
 ### Pair once before leaving home
 
-Start in **Tailscale mode** to save a Mac address reachable from cellular networks. Try a connection with Wi-Fi off before leaving. Keep the Mac awake, unlocked and the host running. The Mac can only share an available display. The menu bar host can request Skydive launch on an awake, unlocked Mac. It cannot wake a sleeping host or unlock your session.
+Start in **Tailscale mode** to save a Mac address reachable from cellular networks. Try a connection with Wi-Fi off before leaving. Keep the Mac awake with the host running. Only an unlocked, logged-in session can stream or run Skydive actions. The app cannot wake a sleeping Mac or enter your password.
 
 - The five-minute QR is only for adding a device. Subsequent connections sign a fresh challenge using a private key in Android Keystore or the iPhone Keychain. The Mac stores the public key. One active viewer at a time.
 - After disconnect, the host waits for the next session. Reopen the app and tap Connect. Brief drops trigger bounded retries with the microphone off. An intentional disconnect stops retries.

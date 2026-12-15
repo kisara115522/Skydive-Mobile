@@ -13,6 +13,7 @@ import urllib.parse
 
 from aiohttp import web
 from pairing import Devices, Auth, HOME
+import mac_session
 import qrcode
 
 from media import BH, MIC, CAPTURE, Screen, Voice, output_device
@@ -24,6 +25,8 @@ class Session:
         self.finished = asyncio.Event()
         self.last_crop = 0.
         self.skydive = None
+        self.lock_check = None
+        self.lock_notice = None
         self.last_action = 0.
         self.last_action_beacon = 0
         self.started = self.pong = time.monotonic()
@@ -34,6 +37,8 @@ class Session:
 
     def receive(self, raw):
         if not isinstance(raw,str) or len(raw)>256 or self.finished.is_set():
+            return
+        if self.lock_check and self.lock_check():
             return
         try:
             m = json.loads(raw)
@@ -74,6 +79,8 @@ class Session:
         try:
             while not self.finished.is_set():
                 now = time.monotonic()
+                if self.lock_check and self.lock_check():
+                    break
                 if now-self.pong > 2:
                     break
                 b = self.voice.tick()
@@ -117,6 +124,8 @@ class SocketSession(Session):
         recovery = False
         while not self.finished.is_set():
             packet = await self.video.recv()
+            if self.finished.is_set() or (self.lock_check and self.lock_check()):
+                break
             # Bound in-flight frames on TCP. After skipping a predicted frame,
             # resume only at a fresh IDR, without replaying stale content.
             if self.sequence - self.acked >= 4:
@@ -134,6 +143,8 @@ class SocketSession(Session):
 
     async def listen(self):
         async for msg in self.ws:
+            if self.finished.is_set() or (self.lock_check and self.lock_check()):
+                break
             if msg.type == web.WSMsgType.BINARY:
                 self.voice.feed(msg.data)
             elif msg.type == web.WSMsgType.TEXT:
@@ -158,7 +169,23 @@ class SocketSession(Session):
             for t in tasks:
                 t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)
-            await self.ws.close()
+            if self.lock_notice is not None:
+                await close_locked(self.ws, self.lock_notice)
+            else:
+                await self.ws.close()
+
+
+async def close_locked(ws, tailnet):
+    if ws.closed:
+        return
+    sharing = await asyncio.to_thread(mac_session.sharing_enabled)
+    try:
+        await asyncio.wait_for(ws.send_json({"type": "locked", "sharing": sharing,
+                                            "tailnet": bool(tailnet)}), 1)
+    except (ConnectionError, TimeoutError):
+        pass
+    finally:
+        await ws.close(code=4001, message=b"Mac locked")
 
 
 @web.middleware
@@ -174,13 +201,32 @@ async def headers(request, handler):
 
 
 class Host:
-    def __init__(self, origin, options):
+    def __init__(self, origin, options, lock_probe=mac_session.is_locked):
         self.origin, self.args = origin, options
+        self.lock_probe = lock_probe
+        self.lock_signal = False
+        self.locked = True
+        self.last_probe = 0.
+        self.tailnet = bool(getattr(options, "tailnet", False))
         self.auth = Auth(Devices(getattr(options,"state_dir",HOME)))
         self.session=self.device=None
         self.problem = None
         self.action_handler = None
         self.done=asyncio.Event()
+        self.check_lock(force=True)
+
+    def check_lock(self, force=False):
+        now = time.monotonic()
+        if not force and now-self.last_probe < .05:
+            return self.locked
+        self.last_probe = now
+        self.locked = self.lock_signal or self.lock_probe()
+        if self.locked:
+            self.auth.token = ""
+            if self.session and not self.session.finished.is_set():
+                self.session.lock_notice = self.tailnet
+                self.session.end()
+        return self.locked
 
     def app(self):
         @web.middleware
@@ -202,14 +248,22 @@ class Host:
             raise web.HTTPForbidden()
         ws=web.WebSocketResponse(max_msg_size=2048,compress=False,timeout=1)
         await ws.prepare(request)
+        self.check_lock(force=True)
         proof=await self.auth.verify(ws)
         if proof is None:
             await ws.close(code=1008)
             return ws
+        pub,method=proof
+        if self.check_lock(force=True):
+            if method != "resume" or not self.auth.devices.known(pub):
+                await ws.close(code=1008)
+                return ws
+            await ws.send_json(dict(type="ready"))
+            await close_locked(ws, self.tailnet)
+            return ws
         if self.session or self.done.is_set():
             await ws.close(code=1013)
             return ws
-        pub,method=proof
         session=None
         try:
             # No await between rechecking the credential and reserving the host.
@@ -218,10 +272,12 @@ class Host:
                                   Voice(self.args.audio),ws)
             self.auth.commit(pub,method)
             self.device=pub
+            session.lock_check=self.check_lock
             session.skydive=self.action_handler
             self.session=session
             await ws.send_json(dict(type="ready"))
             print("设备验证通过，已开始串流。",flush=True)
+            self.check_lock(force=True)
             await session.stream()
         except Exception as exc:
             if not isinstance(exc, (ConnectionError, asyncio.CancelledError)):
@@ -244,13 +300,14 @@ class Host:
 
     async def wait(self):
         while not self.done.is_set():
+            self.check_lock(force=True)
             if self.session and self.device and not self.auth.devices.known(self.device):
                 current=self.session
                 current.end()
                 await current.ws.close(code=1008)
             if getattr(self.args,"once",False) and not self.session and time.monotonic()>=self.auth.expires:
                 break
-            await asyncio.sleep(.3)
+            await asyncio.sleep(.15 if self.session else .4)
 
 async def tailscale(*args):
     p = await asyncio.create_subprocess_exec("tailscale",*args,stdout=asyncio.subprocess.PIPE)
@@ -327,7 +384,9 @@ async def run(options, controller=None):
         print("音频模式",options.audio," · 退出前请在 Mac 单独停止 Skydive 的监听。")
         if not options.tailnet and not ctx:
             print("当前只监听回环地址。Android USB 使用 adb reverse。")
-        if options.standby:
+        if host.locked:
+            print("Mac 已锁定，仅允许已配对设备查询状态。解锁后重启命令行主机即可添加新手机。",flush=True)
+        elif options.standby:
             print("仅允许已配对手机重连。",flush=True)
         elif sys.stdout.isatty():
             qr = qrcode.QRCode(border=2)

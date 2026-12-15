@@ -81,6 +81,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private let intro = "使用自己 Mac 上的配对码或链接"
     private lazy var info = label(intro, 15, .lightGray)
     private let savedHost = label("", 16, mint, .semibold)
+    private let heading = label("连接你的 Mac", 34, .white, .bold)
+    private let loginHelp = button("远程登录", "lock")
+    private let exitLock = button("返回", "chevron.left")
+    private var macLock: MacLock?
+    private var loginReturn = LoginReturn()
     private let connectSaved = button("连接 Mac", "desktopcomputer", filled: true)
     private let forget = button("忘记此 Mac", "link.badge.minus")
     private let cancelRetry = button("取消重连", "xmark")
@@ -178,7 +183,6 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         image.isOpaque = true
         image.contentMode = .redraw
         image.heightAnchor.constraint(equalToConstant: 122).isActive = true
-        let heading = label("连接你的 Mac", 34, .white, .bold)
         let privacyText = label("仅连接自己的 Mac  ·  麦克风默认关闭", 13, .secondaryLabel)
         for field in [heading, privacyText, savedHost, info] { field.textAlignment = .center }
         savedHost.lineBreakMode = .byTruncatingMiddle
@@ -206,20 +210,22 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             self.pair(UIPasteboard.general.string ?? "")
         }, for: .touchUpInside)
         connectSaved.addAction(UIAction { [weak self] _ in self?.reconnect(manual: true) }, for: .touchUpInside)
+        loginHelp.addAction(UIAction { [weak self] _ in self?.remoteLoginGuide() }, for: .touchUpInside)
+        exitLock.addAction(UIAction { [weak self] _ in self?.disconnect("已停止连接。") }, for: .touchUpInside)
         cancelRetry.addAction(UIAction { [weak self] _ in self?.disconnect("已取消重连。") }, for: .touchUpInside)
         forget.addAction(UIAction { [weak self] _ in self?.confirmForget() }, for: .touchUpInside)
         forget.configuration?.baseForegroundColor = coral
         landing.axis = .vertical
         landing.alignment = .fill
         landing.spacing = 12
-        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, scan, alternatives, forget, privacyText] as [UIView] {
+        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, loginHelp, exitLock, scan, alternatives, forget, privacyText] as [UIView] {
             landing.addArrangedSubview(v)
         }
         landing.setCustomSpacing(32, after: image)
         landing.setCustomSpacing(36, after: info)
         landing.setCustomSpacing(22, after: alternatives)
-        landing.setCustomSpacing(22, after: connectSaved)
-        for action in [connectSaved, cancelRetry, scan, pasteLink, photoCode, forget] {
+        landing.setCustomSpacing(22, after: loginHelp)
+        for action in [connectSaved, cancelRetry, loginHelp, exitLock, scan, pasteLink, photoCode, forget] {
             action.configuration?.background.cornerRadius = 17
             action.configuration?.cornerStyle = .fixed
             let height = action.heightAnchor.constraint(equalToConstant: 56)
@@ -254,7 +260,12 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         more.isHidden = !hasSavedHost || retrying
         more.configuration?.image = UIImage(systemName: expanded ? "xmark" : "ellipsis")
         more.accessibilityLabel = expanded ? "收起选项" : "更多选项"
+        heading.text = macLock == nil ? "连接你的 Mac" : "Mac 已锁屏"
+        loginHelp.isHidden = !hasSavedHost
+        loginHelp.configuration?.title = macLock?.sharing == false ? "查看屏幕共享设置" : "远程登录"
+        exitLock.isHidden = macLock == nil
         savedHost.isHidden = !hasSavedHost
+        connectSaved.configuration?.title = macLock == nil ? "连接 Mac" : "检查并重连"
         connectSaved.isHidden = !hasSavedHost || retrying
         forget.isHidden = !expanded
         cancelRetry.isHidden = !retrying
@@ -264,6 +275,67 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         scan.configuration?.baseBackgroundColor = hasSavedHost ? panel : mint
         scan.configuration?.baseForegroundColor = hasSavedHost ? .white : .black
         view.setNeedsLayout()
+    }
+
+    private func remoteLoginGuide() {
+        guard !inactive, relay == nil, presentedViewController == nil, let saved = try? store.read() else { return }
+        if retryTicket != nil { disconnect("已暂停自动重连。") }
+        cancelImage()
+        let target = SavedScreen(saved, lock: macLock)
+        let guide = "在 Mac 的「系统设置 → 通用 → 共享 → 屏幕共享」中仅允许自己的账户。"
+        var message = guide
+        if let target {
+            message += "\n\n在 Screens 5 中保存以下地址，选择「Mac 用户」认证。仅在该客户端完成登录。\n\n" + target.host
+            if macLock?.sharing == false {
+                message += "\n\n屏幕共享尚未开启，请先在 Mac 设置。"
+            } else if macLock?.sharing == nil {
+                message += "\n\n屏幕共享状态未知，请先确认已设置。"
+            }
+        } else {
+            message += "\n\n此配对没有可验证的 Tailscale 地址。请在 Mac 上登录，或使用自己的远程桌面客户端。"
+        }
+        let sheet = UIAlertController(title: "远程登录 Mac", message: message, preferredStyle: .alert)
+        if let target {
+            if macLock?.sharing != false {
+                sheet.addAction(UIAlertAction(title: "打开 Screens 5", style: .default) { [weak self] _ in
+                    self?.openScreens(target)
+                })
+            }
+            sheet.addAction(UIAlertAction(title: "复制已配对地址", style: .default) { [weak self] _ in
+                guard let self, self.currentScreen == target, !self.inactive else { return }
+                UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: target.host]],
+                    options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)])
+                self.info.text = "地址已复制，90 秒后过期。"
+                self.view.setNeedsLayout()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "返回", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    private var currentScreen: SavedScreen? {
+        guard let saved = try? store.read() else { return nil }
+        return SavedScreen(saved, lock: macLock)
+    }
+
+    private func openScreens(_ target: SavedScreen) {
+        guard !inactive, relay == nil, macLock?.sharing != false, currentScreen == target else { return }
+        loginReturn.begin(target)
+        UIApplication.shared.open(target.url, options: [:]) { [weak self] opened in
+            guard let self else { return }
+            self.loginReturn.didOpen(opened)
+            if !opened {
+                self.info.text = "无法打开 Screens 5，可点「远程登录」复制地址。"
+                self.view.setNeedsLayout()
+            } else if !self.inactive {
+                self.checkAfterLogin()
+            }
+        }
+    }
+
+    private func checkAfterLogin() {
+        guard !inactive, relay == nil, loginReturn.consume(currentScreen) else { return }
+        reconnect(manual: true, once: true)
     }
 
     private func confirmForget() {
@@ -284,7 +356,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         present(alert, animated: true)
     }
 
-    private func reconnect(manual: Bool) {
+    private func reconnect(manual: Bool, once: Bool = false) {
         guard !inactive, relay == nil else { return }
         retryTicket?.cancel()
         retryTicket = nil
@@ -293,7 +365,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             disconnect("未能读取已配对设备，请解锁手机后再试。")
             return
         }
-        connect(saved)
+        connect(saved, once: once || macLock != nil)
     }
 
     private func retry(_ reason: String) {
@@ -578,19 +650,21 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         present(alert, animated: true)
     }
 
-    func connect(_ pairing: Pairing) {
+    func connect(_ pairing: Pairing, once: Bool = false) {
         guard relay == nil else { return }
+        macLock = nil
+        loginReturn = LoginReturn()
         cancelImage()
         retryTicket?.cancel()
         retryTicket = nil
-        allowReconnect = pairing.secret == nil
+        allowReconnect = pairing.secret == nil && !once
         saveFailed = false
         let connection = Relay(surface.display.sampleBufferRenderer)
         connection.ready = { [weak self, weak connection] device, fresh in
             guard let self, let connection, self.relay === connection else { return }
             do {
                 if fresh { try self.store.save(device) }
-                self.allowReconnect = true
+                self.allowReconnect = !once
             } catch {
                 self.allowReconnect = false
                 self.saveFailed = true
@@ -599,6 +673,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.feedback = { [weak self, weak connection] f in
             guard let self, let connection, self.relay === connection else { return }
+            if once, f.frames > 0, !self.saveFailed { self.allowReconnect = true }
             self.render(f)
         }
         connection.interrupted = { [weak self, weak connection] in
@@ -608,7 +683,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.ended = { [weak self, weak connection] reason in
             guard let self, let connection, self.relay === connection else { return }
-            if self.allowReconnect && connection.retryable {
+            if let lock = connection.macLock {
+                self.disconnect(reason)
+                self.macLock = lock
+                self.refreshHost()
+            } else if self.allowReconnect && connection.retryable {
                 self.clearPlayer(reason)
                 self.retry(reason)
             } else {
@@ -708,6 +787,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
 
     func background() {
         inactive = true
+        loginReturn.didLeave()
         cancelImage()
         retryTicket?.cancel()
         retryTicket = nil
@@ -718,6 +798,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         inactive = false
         privacy.isHidden = true
         micGranted = AVAudioApplication.shared.recordPermission == .granted
+        checkAfterLogin()
         if relay != nil {
             updateTalk()
         } else if allowReconnect && retryTicket == nil {
@@ -728,6 +809,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     func disconnect(_ reason: String) {
+        macLock = nil
+        loginReturn = LoginReturn()
         allowReconnect = false
         retries = 0
         retryTicket?.cancel()

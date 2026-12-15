@@ -28,6 +28,10 @@ public final class MainActivity extends Activity {
     boolean chrome=true,pressed,live;
     int screenId,retries;
     boolean foreground,wantsConnection;
+    final RemoteLogin.ReturnCheck loginReturn=new RemoteLogin.ReturnCheck();
+    boolean lockNotice;
+    boolean checkOnce;
+    Boolean screenSharing,tailnet;
     final Runnable retry=()->{if(wantsConnection && foreground && !live)connect(null);};
     void cancelRetry(){wantsConnection=false;retries=0;ui.removeCallbacks(retry);}
     void scheduleRetry(){
@@ -132,19 +136,40 @@ public final class MainActivity extends Activity {
         brand.addView(mark,dp(34),dp(34));gap(brand,10);
         brand.addView(text("Skydive Mobile",19,WHITE,true));home.addView(brand,lp(WRAP,WRAP,12));
         home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(10),1));
-        home.addView(new DevicesView(this),lp(MATCH,dp(170),0));
-        TextView title=text(known?"你的 Mac":"连接你的 Mac",30,WHITE,true);
+        if(lockNotice && known) {
+            ImageView lock=new ImageView(this);
+            lock.setImageResource(R.drawable.lock);
+            home.addView(lock,lp(dp(112),dp(112),0));
+        } else home.addView(new DevicesView(this),lp(MATCH,dp(170),0));
+        TextView title=text(known?(lockNotice?"Mac 已锁定":"你的 Mac"):"连接你的 Mac",30,WHITE,true);
         home.addView(title,lp(WRAP,WRAP,10));
         TextView line=text(known?java.net.URI.create(Pairing.saved(this)).getHost():"扫描 Mac 上的二维码，只需配对一次",15,known?MINT:DIM,false);
         line.setGravity(Gravity.CENTER);
         home.addView(line,lp(MATCH,WRAP,10));
+        if(lockNotice && known) {
+            String guidance=Boolean.FALSE.equals(screenSharing) ?
+                "未检测到系统屏幕共享。请先在 Mac 上开启，仅允许自己的账户。" :
+                screenSharing==null ? "未确认屏幕共享状态。请先登录这台 Mac。" :
+                "画面和语音已暂停。请在可信远程桌面应用中登录这台 Mac。";
+            TextView state=text(guidance,15,WHITE,false);
+            state.setGravity(Gravity.CENTER);
+            home.addView(state,lp(MATCH,WRAP,18));
+        }
         home.addView(new Space(this),new LinearLayout.LayoutParams(1,dp(22),1.3f));
         LinearLayout actions=box(true);
         int panelWidth=Math.min(dp(390),getResources().getDisplayMetrics().widthPixels-dp(56));
         home.addView(actions,lp(Math.max(dp(200),panelWidth),WRAP,0));
         if(known) {
-            actions.addView(button("连接 Mac",true,v->{cancelRetry();connect(null);}),lp(MATCH,dp(56),0));
-            actions.addView(button("管理配对",false,v->manage()),lp(MATCH,dp(52),12));
+            boolean canLaunch=lockNotice && Boolean.TRUE.equals(screenSharing)
+                && RemoteLogin.host(Pairing.saved(this),tailnet)!=null;
+            if(canLaunch)actions.addView(button("打开远程桌面",true,v->loginGuide()),lp(MATCH,dp(56),0));
+            actions.addView(button(lockNotice?"检查并重连":"连接 Mac",!canLaunch,v->{
+                cancelRetry();checkOnce=lockNotice;connect(null);
+            }),lp(MATCH,dp(56),canLaunch?12:0));
+            LinearLayout row=box(false);
+            if(!canLaunch) {grow(row,button("远程登录",false,v->loginGuide()));gap(row,10);}
+            grow(row,button("管理配对",false,v->manage()));
+            actions.addView(row,lp(MATCH,dp(52),12));
         } else {
             actions.addView(button("扫描配对码",true,v->scan()),lp(MATCH,dp(56),0));
             LinearLayout row=box(false);
@@ -152,12 +177,65 @@ public final class MainActivity extends Activity {
             grow(row,button("粘贴链接",false,v->pasteLink()));
             actions.addView(row,lp(MATCH,dp(52),12));
         }
-        help=text(error.isEmpty()?"仅在按住时发送语音":error,13,error.isEmpty()?DIM:0xffffad98,false);
+        help=text(error.isEmpty()?(lockNotice?"解锁后再连接 · 麦克风保持关闭":"仅在按住时发送语音"):error,13,error.isEmpty()?DIM:0xffffad98,false);
         help.setGravity(Gravity.CENTER);
         help.setMinHeight(dp(42));
         home.addView(help,lp(MATCH,WRAP,10));
         home.setAlpha(0f);
         home.animate().alpha(1f).setDuration(155).start();
+    }
+
+    void loginGuide() {
+        cancelRetry();
+        String saved=Pairing.saved(this);
+        String host=RemoteLogin.host(saved,tailnet);
+        boolean available=host!=null && !Boolean.FALSE.equals(screenSharing);
+        String info="首次需要在 Mac 打开「系统设置 → 通用 → 共享 → 屏幕共享」，只允许自己的账号。"
+            +"\n\n用可信的远程桌面应用选择 Mac 用户认证和当前桌面。系统登录信息仅在该应用中输入。";
+        if(host==null)info+="\n\n外出连接需要先在 Mac 旁通过 Tailscale 配对。";
+        else info+="\n\n"+host+"  ·  5900";
+        android.app.AlertDialog.Builder guide=new android.app.AlertDialog.Builder(this)
+            .setTitle(available?"使用远程桌面登录":"远程登录准备").setMessage(info)
+            .setNegativeButton("关闭",null);
+        if(host!=null)guide.setNeutralButton("复制地址",(d,i)->{
+            getSystemService(android.content.ClipboardManager.class)
+                .setPrimaryClip(android.content.ClipData.newPlainText("Mac",host));
+        });
+        if(available)guide.setPositiveButton("选择应用",(d,i)->openViewer(saved));
+        guide.show();
+    }
+    void openViewer(String origin){
+        String destination=RemoteLogin.viewerAddress(origin,tailnet);
+        if(destination==null || !origin.equals(Pairing.saved(this)))return;
+        String[] packages={"com.gaurav.avnc","com.iiordanov.freebVNC","com.iiordanov.bVNC"};
+        var names=new java.util.ArrayList<String>();
+        var targets=new java.util.ArrayList<Intent>();
+        for(String name:packages){
+            Intent view=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(destination)).setPackage(name);
+            if(view.resolveActivity(getPackageManager())==null)
+                view=getPackageManager().getLaunchIntentForPackage(name);
+            if(view==null)continue;
+            targets.add(view);
+            names.add((name.equals(packages[0])?"AVNC":name.equals(packages[1])?"bVNC":"bVNC Pro")+
+                      (view.getData()==null?" · 手动选择 Mac":""));
+        }
+        if(targets.isEmpty()){
+            new android.app.AlertDialog.Builder(this).setTitle("未找到兼容的查看器")
+                .setMessage("可自行安装支持 Mac 用户认证的可信远程桌面应用。已有其他应用时，复制地址后手动连接。")
+                .setPositiveButton("复制 Mac 地址",(d,i)->getSystemService(android.content.ClipboardManager.class)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("Mac",RemoteLogin.host(origin,tailnet))))
+                .setNegativeButton("关闭",null).show();
+            return;
+        }
+        new android.app.AlertDialog.Builder(this).setTitle("选择你信任的查看器")
+            .setItems(names.toArray(new String[0]),(d,i)->{
+                if(!origin.equals(Pairing.saved(this)))return;
+                loginReturn.opening(origin);
+                try {startActivity(targets.get(i));}
+                catch(android.content.ActivityNotFoundException|SecurityException ex){
+                    loginReturn.cancel();toast("无法打开查看器，请复制地址手动连接");
+                }
+            }).setNegativeButton("取消",null).show();
     }
 
     void manage(){
@@ -169,7 +247,7 @@ public final class MainActivity extends Activity {
                 if(i==2)pasteLink();
                 if(i==3)new android.app.AlertDialog.Builder(this)
                     .setMessage("忘记后，需要在电脑旁重新扫码。")
-                    .setPositiveButton("忘记",(dialog,k)->{Pairing.forget(this);showHome("已忘记 Mac");})
+                    .setPositiveButton("忘记",(dialog,k)->{Pairing.forget(this);loginReturn.cancel();lockNotice=false;screenSharing=null;tailnet=null;showHome("已忘记 Mac");})
                     .setNegativeButton("取消",null).show();
             }).show();
     }
@@ -229,7 +307,8 @@ public final class MainActivity extends Activity {
         final Pairing pair;
         try{pair=new Pairing(this,raw);}catch(RuntimeException e){help.setText("无效的配对链接");return;}
         ui.removeCallbacks(retry);
-        wantsConnection=raw==null;
+        if(raw!=null)checkOnce=false;
+        wantsConnection=raw==null && !checkOnce;
         live=true;
         int generation=++screenId;
         root.removeAllViews();root.setBackgroundColor(Color.BLACK);
@@ -313,6 +392,12 @@ public final class MainActivity extends Activity {
         final int generation;
         Listener(int id){generation=id;}
         void post(Runnable action){ui.post(()->{if(generation==screenId)action.run();});}
+        public void locked(Boolean sharing,Boolean privateNetwork){post(()->{
+            cancelRetry();link=null;
+            lockNotice=true;screenSharing=sharing;tailnet=privateNetwork;
+            checkOnce=false;
+            showHome("");
+        });}
         public void size(int w,int h){
             post(()->{width=w;height=h;layoutVideo();bars(true);});
         }
@@ -331,6 +416,7 @@ public final class MainActivity extends Activity {
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
                 audio=mode;
+                lockNotice=false;checkOnce=false;screenSharing=null;tailnet=null;
                 wantsConnection=true;
                 retries=0;
                 boolean enabled=!mode.equals("off");
@@ -423,10 +509,12 @@ public final class MainActivity extends Activity {
     @Override protected void onPause(){foreground=false;release();super.onPause();}
     @Override protected void onResume(){
         super.onResume();foreground=true;
-        if(wantsConnection && !live) scheduleRetry();
+        if(loginReturn.consume(Pairing.saved(this)) && !live) {
+            cancelRetry();checkOnce=true;connect(null);
+        } else if(wantsConnection && !live) scheduleRetry();
     }
     @Override protected void onStop(){
-        foreground=false;ui.removeCallbacks(retry);
+        foreground=false;loginReturn.background();ui.removeCallbacks(retry);
         if (link!=null)link.fail("已暂停，返回后会自动重连。");
         super.onStop();
     }

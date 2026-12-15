@@ -19,7 +19,7 @@ def report(host):
     devices = host.auth.devices
     current = host.session
     fp = devices.fingerprint(host.device) if host.device else ""
-    return dict(devices=devices.list_ids(), active=fp, error=host.problem or "",
+    return dict(devices=devices.list_ids(), active=fp, error=host.problem or "", locked=host.locked,
                 speaking=bool(current and current.voice.id),
                 streaming=bool(current and current.video.frames))
 
@@ -63,7 +63,11 @@ async def commands(host, pin, actions):
                 continue
             if command == "stop":
                 break
-            if command == "pair" and not host.session:
+            if command in ("screen-lock", "screen-unlock"):
+                host.lock_signal = command == "screen-lock"
+                host.check_lock(force=True)
+                continue
+            if command == "pair" and not host.session and not host.check_lock(force=True):
                 host.auth.renew()
                 suffix = "." + pin if pin else ""
                 emit("pair", link=host.origin+"/#"+host.auth.token+suffix)
@@ -84,7 +88,7 @@ async def supervise(host, pin, proxy):
     previous=False
     actions=Actions()
     host.action_handler=actions.request
-    emit("ready", endpoint=host.origin)
+    emit("ready", endpoint=host.origin, locked=host.check_lock(force=True))
     task=asyncio.create_task(commands(host,pin,actions))
     monitor=asyncio.create_task(host.wait())
     try:

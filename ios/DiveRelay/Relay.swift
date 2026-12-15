@@ -84,6 +84,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var ended: ((String) -> Void)?
     var ready: ((Pairing, Bool) -> Void)?
     private(set) var retryable = false
+    private(set) var macLock: MacLock?
     var interrupted: (() -> Void)?
     var skydiveAvailable: ((Bool) -> Void)?
     var skydiveResult: ((Bool, String) -> Void)?
@@ -170,7 +171,14 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         let status = code ?? task.closeCode.rawValue
         var reason = message
         retryable = retry
-        if status == 1008 {
+        if status == 4001 || macLock != nil {
+            let state = macLock ?? MacLock()
+            macLock = state
+            retryable = false
+            reason = state.description
+            active = 0
+            commands = SkydiveCommands()
+        } else if status == 1008 {
             retryable = false
             reason = enrolling ? "配对码无效或已过期，请重新扫码。" : "Mac 已拒绝此设备，请重新配对。"
         } else if status == 1013 {
@@ -316,6 +324,11 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             return
         case .watching:
             break
+        }
+        if type == "locked" {
+            macLock = MacLock(object)
+            finish(macLock?.description, code: 4001)
+            return
         }
         if type == "gate", active != 0 {
             if (object["press"] as? UInt32) == active { accepted = true }

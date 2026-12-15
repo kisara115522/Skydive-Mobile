@@ -20,6 +20,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         void size(int w,int h);
         void status(String mode,int fps,int level,boolean active);
         void finish(String msg);
+        void locked(Boolean sharing,Boolean tailnet);
         void rect(double x,double y,double zoom);
         void audioError();
         void skyMessage(String message);
@@ -95,6 +96,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                 return;
             }
             switch(type) {
+                case "locked":
+                    locked(j.opt("sharing") instanceof Boolean ? j.getBoolean("sharing") : null,
+                           j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null);
+                    break;
                 case "tick":
                     last=now();
                     beacon=j.getInt("beacon");
@@ -132,10 +137,14 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         fail(response!=null && response.code()==403?"配对码已使用或设备不匹配":issue);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
+        if(code==4001 && ready) {locked(null,null);return;}
         ws.close(code,null);
         fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":"Mac 已断开");
     }
-    @Override public void onClosed(WebSocket ws,int code,String reason) {fail("连接已结束");}
+    @Override public void onClosed(WebSocket ws,int code,String reason) {
+        if(code==4001 && ready) locked(null,null);
+        else fail("连接已结束");
+    }
     @Override public void size(int w,int h) {ui.size(w,h);}
     @Override public void frame() {first=0;frames.incrementAndGet();}
     @Override public void requestKey() {
@@ -185,8 +194,17 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         int old=press;press=0;
         if (old!=0) socket.send("{\"type\":\"up\",\"press\":"+old+"}");
     }
+    private synchronized void locked(Boolean sharing,Boolean tailnet) {
+        if(closed)return;
+        closeTransport();
+        ui.locked(sharing,tailnet);
+    }
     @Override public synchronized void fail(String reason) {
         if (closed) return;
+        closeTransport();
+        ui.finish(reason);
+    }
+    private void closeTransport() {
         closed=true;
         release();
         timer.shutdownNow();
@@ -196,6 +214,5 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             socket.send("{\"type\":\"close\"}");
             socket.close(1000,null);
         }
-        ui.finish(reason);
     }
 }

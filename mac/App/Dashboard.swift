@@ -30,7 +30,7 @@ struct Dashboard:View {
         switch model.phase {
         case .stopped:return "未启动"
         case .starting:return "正在启动"
-        case .waiting:return "等待手机连接"
+        case .waiting:return model.locked ? "Mac 已锁定":"等待手机连接"
         case .connected:return model.speaking ? "正在接收语音":model.streaming ? "正在共享屏幕":"正在连接"
         case .stopping:return "正在停止"
         }
@@ -51,6 +51,7 @@ struct Dashboard:View {
                 Picker("",selection:$page) {
                     Text("主机").tag(0)
                     Text("手机 · \(model.devices.count)").tag(1)
+                    Text("远程登录").tag(3)
                     Text("设置").tag(2)
                 }.pickerStyle(.segmented).labelsHidden()
                 ScrollView(showsIndicators:false) {
@@ -58,6 +59,7 @@ struct Dashboard:View {
                         if page==0 { home }
                         if page==1 { devices }
                         if page==2 { settings }
+                        if page==3 { remoteLogin }
                         if !model.error.isEmpty {
                             HStack(alignment:.top) {
                                 Image(systemName:"exclamationmark.circle")
@@ -98,9 +100,9 @@ struct Dashboard:View {
                 Image(systemName:model.speaking ? "waveform" : "macbook.and.iphone")
                     .font(.system(size:38,weight:.regular)).foregroundStyle(model.speaking ? coral : mint)
                 VStack(alignment:.leading,spacing:6) {
-                    Text(model.active.isEmpty ? (model.online ? "可随时重连":"连接你的手机"):"已连接 · "+String(model.active.prefix(8)).uppercased())
+                    Text(model.locked ? "已暂停共享" : model.active.isEmpty ? (model.online ? "可随时重连":"连接你的手机"):"已连接 · "+String(model.active.prefix(8)).uppercased())
                         .font(.system(size:20,weight:.semibold))
-                    Text(model.online ? "仅在手机连接后共享画面" : "启动主机后，用手机扫码配对一次。")
+                    Text(model.locked ? "解锁后可恢复连接" : model.online ? "仅在手机连接后共享画面" : "启动主机后，用手机扫码配对一次。")
                         .font(.callout).foregroundStyle(secondary)
                 }
             }
@@ -109,7 +111,7 @@ struct Dashboard:View {
             } else {
                 HStack(spacing:10) {
                     if model.online {
-                        if model.active.isEmpty {
+                        if model.active.isEmpty && !model.locked {
                             Button("添加手机") {copied=false;model.send("pair")}
                                 .buttonStyle(ActionStyle(primary:true))
                         }
@@ -212,7 +214,7 @@ struct Dashboard:View {
                 Text(model.online ? "还没有已配对的手机":"启动主机后查看已配对的手机")
                 Button(model.online ? "添加手机":"返回主机") {
                     if model.online {copied=false;model.send("pair")} else {page=0}
-                }.buttonStyle(ActionStyle(primary:true)).frame(width:180)
+                }.buttonStyle(ActionStyle(primary:true)).frame(width:180).disabled(model.locked)
             }.padding(.top,88).frame(maxWidth:.infinity)
         } else {
             ForEach(model.devices,id:\.self){id in
@@ -227,9 +229,34 @@ struct Dashboard:View {
                 }.padding(14).background(card,in:RoundedRectangle(cornerRadius:13))
             }
             Button("添加另一部手机"){copied=false;model.send("pair")}
-                .buttonStyle(ActionStyle()).disabled(!model.online || !model.active.isEmpty)
+                .buttonStyle(ActionStyle()).disabled(!model.online || !model.active.isEmpty || model.locked)
             Button("撤销全部配对"){revoke="all"}.buttonStyle(ActionStyle(destructive:true)).disabled(!model.online)
             Text("每台手机使用独立密钥。一次只允许一台手机观看。").foregroundStyle(secondary)
+        }
+    }
+
+    private var remoteLogin: some View {
+        VStack(alignment:.leading,spacing:15) {
+            Label("锁屏后，从手机登录",systemImage:"lock.desktopcomputer")
+                .font(.title3.bold())
+            Text("锁屏时停止画面和语音。只有已配对的手机能检查状态。")
+                .foregroundStyle(secondary)
+            VStack(alignment:.leading,spacing:13) {
+                Label(model.sharingDetected ? "检测到系统屏幕共享服务" : model.checkedSharing ? "未检测到系统屏幕共享" : "正在检查系统服务",
+                      systemImage:model.sharingDetected ? "checkmark.circle" : "exclamationmark.circle")
+                    .foregroundStyle(model.sharingDetected ? mint:coral)
+                Text("在系统设置的「通用 → 共享」中打开屏幕共享，访问范围选「仅这些用户」，只添加自己的 Mac 账号。不要开启通用 VNC 密码或公网端口转发。")
+                    .font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
+                HStack {
+                    Button("打开共享设置"){model.openSharingSettings()}.buttonStyle(ActionStyle(primary:true))
+                    Button("重新检查"){model.checkSharing()}.buttonStyle(ActionStyle())
+                }
+            }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
+            Text("出门前验证一次").font(.headline)
+            Text("1. 在两端登录 Tailscale，将手机与这台 Mac 配对。\n\n2. 在手机的可信远程桌面应用中用 Mac 用户认证连接此 Mac，选择当前用户的桌面。\n\n3. 锁屏后用蜂窝网络测试登录，返回 Skydive Mobile 确认画面恢复。")
+                .font(.callout).fixedSize(horizontal:false,vertical:true)
+            Text("共享设置可能让其他网络也能访问 Mac，请按需限制网络。服务存在不代表已通过远程登录测试。")
+                .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
         }
     }
 

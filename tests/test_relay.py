@@ -96,7 +96,7 @@ class VoiceTest(unittest.TestCase):
 class PairingTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         opts=types.SimpleNamespace(state_dir=None,display="main",width=1280,mbps=6,audio="meter",owner=None)
-        self.host=Host("",opts)
+        self.host=Host("",opts,lock_probe=lambda: False)
         self.key=ec.generate_private_key(ec.SECP256R1())
         self.pub=base64.b64encode(self.key.public_key().public_bytes(
             serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)).decode()
@@ -143,6 +143,51 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(2):
             while self.host.session:
                 await asyncio.sleep(.02)
+
+    async def test_locked_only_signed_device_sees_status(self):
+        public=base64.b64decode(self.pub)
+        self.host.auth.devices.remember(public)
+        self.host.tailnet=True
+        self.host.lock_probe=lambda:True
+        with patch("relay.mac_session.sharing_enabled",return_value=False), \
+                patch("relay.Screen",side_effect=AssertionError("capture during lock")), \
+                patch("relay.Voice",side_effect=AssertionError("audio during lock")):
+            stale=self.host.auth.token
+            _, reject=await self.connect("enroll",token=stale)
+            self.assertEqual(reject.data,1008)
+            _, reject=await self.connect("resume",key=ec.generate_private_key(ec.SECP256R1()))
+            self.assertEqual(reject.data,1008)
+            ws,ready=await self.connect("resume")
+            self.assertEqual(ready.json(),{"type":"ready"})
+            self.assertEqual(await ws.receive_json(),{"type":"locked","sharing":False,"tailnet":True})
+            self.assertEqual((await ws.receive()).data,4001)
+            self.assertIsNone(self.host.session)
+            self.assertFalse(self.host.auth.token)
+
+    async def test_lock_mutes_and_reconnects_only_after_unlock(self):
+        async def idle(_):
+            await asyncio.Event().wait()
+        with patch.object(Screen,"recv",idle),patch("relay.mac_session.sharing_enabled",return_value=True):
+            ws,_=await self.connect()
+            first=await ws.receive_json()
+            await ws.send_json(dict(type="down",press=1,beacon=first["beacon"]))
+            while (await ws.receive_json())["type"]!="gate":
+                pass
+            old=self.host.session
+            self.host.lock_signal=True
+            self.host.check_lock(force=True)
+            self.assertTrue(old.finished.is_set())
+            self.assertEqual(old.voice.id,0)
+            locked=await ws.receive_json()
+            self.assertEqual(locked,dict(type="locked",sharing=True,tailnet=False))
+            self.assertEqual((await ws.receive()).data,4001)
+            await self.wait_idle()
+            self.host.lock_signal=False
+            again,ready=await self.connect("resume")
+            self.assertEqual(ready.json()["type"],"ready")
+            self.assertEqual((await again.receive_json())["press"],0)
+            await again.close()
+            await self.wait_idle()
 
     async def test_enroll_resume_and_revoke(self):
         async def idle(_):

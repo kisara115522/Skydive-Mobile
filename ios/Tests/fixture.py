@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import struct
 import pathlib
 import re
 import subprocess
@@ -69,12 +70,43 @@ class VolatileDevices:
 devices = VolatileDevices()
 
 
+class TestAuth(Auth):
+    """Loopback-only scenarios selected by distinct synthetic enrollment codes."""
+    scenario = "x"
+
+    def allowed(self, hello, pub):
+        for mode in ("L", "D", "C", "A"):
+            if hello.get("token") == mode * 32:
+                self.token = mode * 32
+                self.scenario = mode
+                break
+        return super().allowed(hello, pub)
+
+
+async def simulate_lock(ws, scenario):
+    if scenario == "A":
+        # Synthetic transition after starting a stream, with no system lock.
+        screen = Synthetic()
+        for seq in range(1, 6):
+            packet = await screen.recv()
+            await ws.send_bytes(struct.pack(">IIB", seq, packet.pts, 1) + packet.payload)
+            await ws.send_json(dict(type="tick", mode="meter", beacon=seq, press=0, peak=0))
+            if not (await ws.receive_str(timeout=2)).startswith("ack:"):
+                raise ValueError("Missing ACK")
+            await ws.receive_json(timeout=2)
+        await screen.close()
+    if scenario != "C":
+        await ws.send_json(dict(type="locked", sharing=scenario != "D", tailnet=True,
+                                url="screens://never-use.invalid", host="never-use.invalid"))
+    await ws.close(code=4001)
+
+
 async def socket(request):
     if request.headers.get("Origin") != "http://127.0.0.1:18861":
         raise web.HTTPForbidden()
     ws = web.WebSocketResponse(max_msg_size=2048, compress=False)
     await ws.prepare(request)
-    auth = Auth(devices)
+    auth = TestAuth(devices)
     auth.token = "x" * 32  # A fresh test-only enrollment for each connection.
     accepted = await auth.verify(ws)
     if not accepted:
@@ -83,6 +115,9 @@ async def socket(request):
     auth.commit(*accepted)
     print("verified", accepted[1], flush=True)
     await ws.send_json({"type": "ready"})
+    if auth.scenario != "x":
+        await simulate_lock(ws, auth.scenario)
+        return ws
     session = TestSession(Synthetic(), Voice("meter"), ws)
     try:
         await session.stream()
