@@ -97,8 +97,13 @@ final class HostModel: ObservableObject {
     }
 
     func openSharingSettings() {
-        if let url=URL(string:"x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
-            NSWorkspace.shared.open(url)
+        openSettings("com.apple.Sharing-Settings.extension",path:"通用 → 共享")
+    }
+
+    func openSettings(_ pane:String,path:String) {
+        guard let url=URL(string:"x-apple.systempreferences:"+pane), NSWorkspace.shared.open(url) else {
+            error="打开系统设置，选择「"+path+"」。"
+            return
         }
     }
 
@@ -336,9 +341,7 @@ final class HostModel: ObservableObject {
     }
 
     func privacy(_ anchor:String) {
-        if let url=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_"+anchor){
-            NSWorkspace.shared.open(url)
-        }
+        openSettings("com.apple.preference.security?Privacy_"+anchor,path:"隐私与安全性")
     }
     func askScreen() {
         if !readyForScreen && !CGRequestScreenCaptureAccess() {privacy("ScreenCapture")}
