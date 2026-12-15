@@ -3,8 +3,10 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 import signal
+import shutil
 import ssl
 import sys
 import struct
@@ -309,12 +311,49 @@ class Host:
                 break
             await asyncio.sleep(.15 if self.session else .4)
 
+def tailscale_cli():
+    # The macOS app dispatches to its CLI only with an absolute argv[0].
+    return shutil.which("tailscale") or "tailscale"
+
+
 async def tailscale(*args):
-    p = await asyncio.create_subprocess_exec("tailscale",*args,stdout=asyncio.subprocess.PIPE)
+    p = await asyncio.create_subprocess_exec(tailscale_cli(),*args,stdout=asyncio.subprocess.PIPE)
     out,_ = await p.communicate()
     if p.returncode:
         raise RuntimeError("Tailscale 未连接")
     return json.loads(out)
+
+
+async def start_proxy(port, localport):
+    # The macOS CLI may be a shell wrapper. Own both it and the actual
+    # foreground server, never the existing Tailscale daemon or other routes.
+    return await asyncio.create_subprocess_exec(
+        tailscale_cli(), "serve", f"--https={port}", f"http://127.0.0.1:{localport}",
+        start_new_session=True, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL)
+
+
+async def stop_proxy(proxy):
+    if os.name != "posix":
+        if proxy.returncode is None:
+            proxy.terminate()
+        await proxy.wait()
+        return
+    # Wait for the child too. The wrapper can disappear before the child
+    # releases its HTTPS listener, racing the next Start button press.
+    try:
+        os.killpg(proxy.pid, signal.SIGTERM)
+        for _ in range(40):
+            await asyncio.sleep(.025)
+            os.killpg(proxy.pid, 0)
+        os.killpg(proxy.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    await proxy.wait()
+
+
+def port_occupied(config, port):
+    routes = [config, *(config.get("Foreground") or {}).values()]
+    return any(str(port) in (route.get("TCP") or {}) for route in routes)
 
 
 async def run(options, controller=None):
@@ -337,9 +376,10 @@ async def run(options, controller=None):
     if options.tailnet:
         state = await tailscale("status","--json")
         domains = state.get("CertDomains")
-        occupied = (await tailscale("serve","status","--json")).get("TCP") or {}
-        if not domains or state["BackendState"]!="Running" or str(port) in occupied:
-            raise RuntimeError("需要可用的 Tailscale HTTPS 和空闲端口")
+        if not domains or state["BackendState"] != "Running":
+            raise RuntimeError("请先连接 Tailscale 并启用 HTTPS。")
+        if port_occupied(await tailscale("serve","status","--json"), port):
+            raise RuntimeError(f"Tailscale 的 {port} 端口正在使用。请确认没有重复启动主机。")
         options.owner = state["User"][str(state["Self"]["UserID"])]["LoginName"]
         if not options.owner:
             raise RuntimeError("无法验证 Tailscale 设备所有者")
@@ -370,9 +410,7 @@ async def run(options, controller=None):
         await site.start()
         if options.tailnet:
             localport = runner.addresses[0][1]
-            proxy = await asyncio.create_subprocess_exec(
-                "tailscale","serve",f"--https={port}",f"http://127.0.0.1:{localport}",
-                stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.DEVNULL)
+            proxy = await start_proxy(port, localport)
             await asyncio.sleep(1)
             if proxy.returncode is not None:
                 raise RuntimeError("临时 Tailscale HTTPS 服务启动失败")
@@ -395,7 +433,6 @@ async def run(options, controller=None):
             qr.print_ascii(invert=True)
             print(url,flush=True)
         elif options.pair_file:
-            import os
             with os.fdopen(os.open(options.pair_file,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as f:
                 f.write(url)
         else:
@@ -405,9 +442,8 @@ async def run(options, controller=None):
         host.done.set()
         if host.session:
             host.session.end()
-        if proxy and proxy.returncode is None:
-            proxy.terminate()
-            await proxy.wait()
+        if proxy:
+            await stop_proxy(proxy)
         await runner.cleanup()
         print("主机已退出。")
 
