@@ -2,5 +2,5 @@
   <rect x=".5" y=".5" width="80" height="21" rx="6" fill="#123d42" stroke="#347074"/>
   <path d="M8 5h6l6 6-6 6-6-6Z" fill="none" stroke="#83f1c6" stroke-linejoin="round" stroke-width="1.4"/>
   <circle cx="11.5" cy="8.5" r="1.15" fill="#83f1c6"/>
-  <text x="50" y="15.5" fill="#effff8" font-family="DejaVu Sans,Verdana,sans-serif" font-size="12" font-weight="bold" text-anchor="middle">v0.4.4</text>
+  <text x="50" y="15.5" fill="#effff8" font-family="DejaVu Sans,Verdana,sans-serif" font-size="12" font-weight="bold" text-anchor="middle">v0.4.5</text>
 </svg>
