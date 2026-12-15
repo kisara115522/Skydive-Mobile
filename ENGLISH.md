@@ -14,12 +14,61 @@
 
 [Illustrated setup guide](GETTING_STARTED.en.md) · [Mac host guide](mac/README.en.md) · [Release notes and checksums](RELEASE_NOTES.en.md)
 
+## Let your agent install Skydive Mobile
+
+Use an agent with local access to your Mac. Expand the prompt, select the copy button in the code block and send the full text to your agent.
+
+<details>
+<summary><strong>Copy the installation prompt · Mac + Android</strong></summary>
+
+```text
+Install and verify Skydive Mobile on this Mac and my Android phone. Carry out the
+   installation on both devices. When a step requires my input, identify the device and
+   the exact control, then continue after I respond.
+
+1. Check for an Apple silicon Mac running macOS 14 or later and an Android phone running
+   Android 10 or later. Check available storage, existing installations and active
+   sharing sessions. iOS is coming soon.
+2. Download the Mac arm64 PKG and Android APK from the same stable release at
+   https://github.com/kisara115522/Skydive-Mobile/releases/latest. Use only this
+   project’s release assets. Verify both SHA-256 hashes against the published checksums,
+   check the APK signature and review the installer source. Stop and report any
+   mismatch.
+3. Run the PKG with Skydive Mobile Mic selected by default. Ask me to complete any
+   administrator prompt on the Mac. Reopen the app if macOS requests it. Open Skydive
+   Mobile from Applications and verify its version, menu bar icon and microphone device.
+   Upgrade in place and preserve settings and pairing. Ask before interrupting a
+   session, uninstalling an app or clearing data.
+4. Check ADB and the phone connection. Install Android SDK Platform-Tools if ADB is
+   missing. If the phone is disconnected, offline or unauthorized, ask me to connect it
+   with a USB data cable, unlock it, enable USB debugging if needed and approve this Mac
+   after checking its identity. Wait for the phone and recheck. Exclude emulators and
+   ask me to select the target if several phones are connected.
+5. Run adb -s <confirmed-device> install -r <verified-apk-path>. Preserve the installed
+   app if the signatures conflict and explain the options. Verify the package
+   io.github.kisara115522.diverelay, version and launch state. If I choose manual
+   installation, transfer the verified APK, guide me through installation and check the
+   result.
+6. Check Screen Recording, local network access, Android microphone access, Mac
+   Accessibility, the virtual microphone and audio routing. For remote access, also
+   check Tailscale on both devices, MagicDNS and HTTPS. Check macOS Screen Sharing only
+   for locked Mac sign-in. Preserve existing audio and network settings. Distinguish
+   granted, pending and unverified permissions. Leave all approvals and passwords to me
+   and keep pairing codes private.
+7. Report both installed versions, completed checks and outstanding permissions. Finish
+   by asking me to follow the Mac Setup Guide and Android illustrated guide to grant the
+   required permissions myself. Guide me through Start Host, Add Phone and Scan QR Code,
+   then verify the live desktop and test the audio meter.
+```
+
+</details>
+
 ## Product demo
 
 <p align="center">
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><img src="assets/demo/skydive-en.gif" width="365" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android"></a>
+  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.gif" width="288" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android">
   <br>
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><strong>Watch with sound · 24 seconds · MP4</strong></a>
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download with sound · 24 seconds · MP4</strong></a>
 </p>
 
 The demo and setup guides use English reference views. The v0.4.1 apps display their controls in Chinese.
