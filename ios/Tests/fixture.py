@@ -1,19 +1,17 @@
 """Local integration test fixture. No display capture, microphone or persistent credentials."""
 
 import asyncio
+import json
 import pathlib
 import re
 import subprocess
 import sys
 import ssl
-from fractions import Fraction
-
-import av
 from aiohttp import web
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
 from relay import SocketSession
-from media import Screen, Voice
+from media import Packet, Screen, Voice
 from lan import server_identity
 from pairing import Auth
 
@@ -31,12 +29,30 @@ class Synthetic(Screen):
 
     async def recv(self):
         await asyncio.sleep(1/30)
-        p = av.Packet(self.nals)
-        p.pts = self.frames * 3000
-        p.time_base = Fraction(1, 90000)
-        p.is_keyframe = True
+        p = Packet(self.nals, self.frames * 3000, True)
         self.frames += 1
         return p
+
+
+class TestSession(SocketSession):
+    """Never delegate Skydive requests to the Mac desktop helper."""
+
+    def send(self, **payload):
+        if payload.get("type") == "tick":
+            payload["skydive"] = True
+        super().send(**payload)
+
+    def receive(self, raw):
+        message = json.loads(raw)
+        if message.get("type") != "skydive":
+            super().receive(raw)
+            return
+        action = message.get("action")
+        if action not in {"open", "listen", "end"} or not self.voice.fresh(message.get("beacon")):
+            self.send(type="skydive", action=action, ok=False, message="stale")
+            return
+        print("simulated:", action, flush=True)
+        self.send(type="skydive", action=action, ok=action != "listen", message="mock " + action)
 
 
 class VolatileDevices:
@@ -67,7 +83,7 @@ async def socket(request):
     auth.commit(*accepted)
     print("verified", accepted[1], flush=True)
     await ws.send_json({"type": "ready"})
-    session = SocketSession(Synthetic(), Voice("meter"), ws)
+    session = TestSession(Synthetic(), Voice("meter"), ws)
     try:
         await session.stream()
     except ConnectionResetError:

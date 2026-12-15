@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.kisara115522.SkydiveMobile.Host</string>
+<key>CFBundleName</key><string>Skydive Mobile</string>
+<key>CFBundleDisplayName</key><string>Skydive Mobile</string>
+<key>CFBundleExecutable</key><string>SkydiveMobile</string>
+<key>CFBundleIconFile</key><string>SkydiveMobile.icns</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>LSUIElement</key><true/>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSScreenCaptureUsageDescription</key><string>将你选择的屏幕实时传送到已配对的手机。</string>
+<key>NSLocalNetworkUsageDescription</key><string>允许已配对的手机连接本机，传送画面和手机语音。</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

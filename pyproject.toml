@@ -2,7 +2,10 @@
 name = "diverelay"
 version = "0.1.0"
 requires-python = ">=3.12,<3.14"
-dependencies = ["aiohttp>=3.12,<4", "aiortc>=1.13,<2", "qrcode>=8,<9", "sounddevice>=0.5,<0.7", "cryptography>=44", "ifaddr>=0.2,<1"]
+dependencies = ["aiohttp>=3.12,<4", "qrcode>=8,<9", "sounddevice>=0.5,<0.7", "cryptography>=44", "ifaddr>=0.2,<1"]
+
+[dependency-groups]
+mac = ["pyinstaller==6.22.3"]
 
 [tool.uv]
 package = false

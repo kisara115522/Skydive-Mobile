@@ -15,7 +15,7 @@ from aiohttp import web
 from pairing import Devices, Auth, HOME
 import qrcode
 
-from media import ROOT, Screen, Voice
+from media import BH, MIC, CAPTURE, Screen, Voice, output_device
 
 
 class Session:
@@ -23,8 +23,10 @@ class Session:
         self.video, self.voice = screen, voice
         self.finished = asyncio.Event()
         self.last_crop = 0.
+        self.skydive = None
+        self.last_action = 0.
+        self.last_action_beacon = 0
         self.started = self.pong = time.monotonic()
-        self.video.on("ended",self.end)
 
     def end(self):
         self.voice.mute()
@@ -51,6 +53,16 @@ class Session:
         elif kind == "up" and press == self.voice.id:
             self.voice.mute()
             self.send(type="gate",press=0)
+        elif kind == "skydive" and self.skydive and self.video.frames:
+            action = m.get("action")
+            if action not in ("open", "listen", "end"):
+                return
+            now = time.monotonic()
+            if not self.voice.fresh(beacon) or beacon <= self.last_action_beacon or now-self.last_action < .65:
+                self.send(type="skydive", action=action, ok=False, message="请求已过期或过于频繁，请稍后再试。")
+                return
+            self.last_action, self.last_action_beacon = now, beacon
+            self.skydive(self,action)
         elif kind == "view" and time.monotonic()-self.last_crop >= .08:
             self.video.crop(m.get("x"),m.get("y"),m.get("zoom"))
             self.last_crop = time.monotonic()
@@ -65,8 +77,9 @@ class Session:
                 if now-self.pong > 2:
                     break
                 b = self.voice.tick()
-                self.send(type="tick",beacon=b,mode=self.voice.mode,press=self.voice.id,
-                          peak=self.voice.peak,count=self.voice.packets)
+                self.send(type="tick",beacon=b,mode=("blackhole" if self.voice.mode=="mobile" else self.voice.mode),press=self.voice.id,
+                          peak=self.voice.peak,count=self.voice.packets,
+                          skydive=bool(self.skydive), mic=self.voice.mode)
                 self.voice.peak = 0
                 await asyncio.sleep(.12)
         except Exception as exc:
@@ -117,7 +130,7 @@ class SocketSession(Session):
             recovery = False
             self.sequence += 1
             header = struct.pack(">IIB",self.sequence,packet.pts & 0xffffffff,packet.is_keyframe)
-            await self.ws.send_bytes(header + bytes(packet))
+            await self.ws.send_bytes(header + packet.payload)
 
     async def listen(self):
         async for msg in self.ws:
@@ -165,6 +178,8 @@ class Host:
         self.origin, self.args = origin, options
         self.auth = Auth(Devices(getattr(options,"state_dir",HOME)))
         self.session=self.device=None
+        self.problem = None
+        self.action_handler = None
         self.done=asyncio.Event()
 
     def app(self):
@@ -198,15 +213,19 @@ class Host:
         session=None
         try:
             # No await between rechecking the credential and reserving the host.
-            self.auth.commit(pub,method)
-            self.device=pub
+            self.problem=None
             session=SocketSession(Screen(self.args.display,self.args.width,self.args.mbps),
                                   Voice(self.args.audio),ws)
+            self.auth.commit(pub,method)
+            self.device=pub
+            session.skydive=self.action_handler
             self.session=session
             await ws.send_json(dict(type="ready"))
             print("设备验证通过，已开始串流。",flush=True)
             await session.stream()
         except Exception as exc:
+            if not isinstance(exc, (ConnectionError, asyncio.CancelledError)):
+                self.problem="未能传输画面或音频，请检查录屏权限、显示器及音频设备。"
             logging.error("Session stopped: %s",type(exc).__name__)
         finally:
             if session:
@@ -241,18 +260,17 @@ async def tailscale(*args):
     return json.loads(out)
 
 
-async def run(options):
+async def run(options, controller=None):
     if options.revoke_all:
         Devices(options.state_dir).revoke_all()
         print("已撤销所有已配对手机。")
         return
     options.state_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
-    if not (ROOT/".build/capture").is_file():
+    if not CAPTURE.is_file():
         raise RuntimeError("请先运行 ./run.sh")
-    if options.audio == "blackhole":
+    if options.audio in ("blackhole","mobile"):
         import sounddevice
-        from media import blackhole
-        blackhole(sounddevice)
+        output_device(sounddevice, MIC if options.audio == "mobile" else BH)
     options.owner = None
     ctx = None
     pin = ""
@@ -283,7 +301,7 @@ async def run(options):
         origin = f"http://127.0.0.1:{port}"
 
     host = Host(origin,options)
-    if options.standby:
+    if options.standby or controller:
         host.auth.token=""
     runner = web.AppRunner(host.app(),access_log=None,shutdown_timeout=2)
     await runner.setup()
@@ -301,6 +319,9 @@ async def run(options):
             await asyncio.sleep(1)
             if proxy.returncode is not None:
                 raise RuntimeError("临时 Tailscale HTTPS 服务启动失败")
+        if controller:
+            await controller(host, pin, proxy)
+            return
         url = origin+"/#"+host.auth.token+("."+pin if pin else "")
         print("Skydive Mobile · 新设备扫码一次，5 分钟内有效。已配对手机可直接重连。")
         print("音频模式",options.audio," · 退出前请在 Mac 单独停止 Skydive 的监听。")
@@ -322,6 +343,7 @@ async def run(options):
             raise RuntimeError("请在交互终端启动，配对凭据不会写入日志")
         await host.wait()
     finally:
+        host.done.set()
         if host.session:
             host.session.end()
         if proxy and proxy.returncode is None:
@@ -333,7 +355,7 @@ async def run(options):
 
 def parse():
     p = argparse.ArgumentParser(description="Skydive Mobile 手机预览与按住说话")
-    p.add_argument("--audio",choices=("off","meter","blackhole"),default="meter")
+    p.add_argument("--audio",choices=("off","meter","blackhole","mobile"),default="meter")
     p.add_argument("--display",default="main")
     p.add_argument("--width",type=int,choices=(1280,1600,1920,2560,3024),default=1920)
     p.add_argument("--mbps",type=int,default=12)

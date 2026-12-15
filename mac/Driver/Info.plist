@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>io.github.kisara115522.SkydiveMobile.MicDriver</string>
+<key>CFBundleName</key><string>Skydive Mobile Mic</string>
+<key>CFBundleExecutable</key><string>SkydiveMic</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>CFPlugInDynamicRegistration</key><string>NO</string>
+<key>CFPlugInFactories</key><dict>
+<key>AE07A18E-436B-47F3-BF29-86B232A1D599</key><string>SkydiveMicFactory</string>
+</dict>
+<key>CFPlugInTypes</key><dict>
+<key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key><array><string>AE07A18E-436B-47F3-BF29-86B232A1D599</string></array>
+</dict>
+</dict></plist>

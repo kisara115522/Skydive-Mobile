@@ -2,7 +2,73 @@ import AVFoundation
 import Foundation
 
 enum AudioMode: String {
-    case off, meter, blackhole
+    case off, meter, blackhole, mobile
+
+    static func from(_ fields: [String: Any]) -> Self {
+        let mode = Self(rawValue: fields["mode"] as? String ?? "") ?? .off
+        if mode == .blackhole, fields["mic"] as? String == "mobile" { return .mobile }
+        return mode
+    }
+}
+
+enum SkydiveAction: String, CaseIterable {
+    case open, listen, end
+
+    var title: String {
+        switch self {
+        case .open: return "打开 Skydive"
+        case .listen: return "开始监听"
+        case .end: return "结束监听"
+        }
+    }
+}
+
+// One outstanding command per session. A result is never inferred from
+// microphone activity, socket delivery or the appearance of a video frame.
+struct SkydiveCommands {
+    private(set) var enabled = false
+    private(set) var pending: SkydiveAction?
+    private var sentAt = 0.0
+    private var beacon: UInt32 = 0
+    private var lastTick = 0.0
+
+    mutating func observe(_ value: Any?, beacon: UInt32, now: Double) {
+        guard beacon > self.beacon else { return }
+        self.beacon = beacon
+        lastTick = now
+        enabled = isTrue(value)
+    }
+
+    private func isTrue(_ value: Any?) -> Bool {
+        guard let number = value as? NSNumber,
+              CFGetTypeID(number) == CFBooleanGetTypeID() else { return false }
+        return number.boolValue
+    }
+
+    mutating func issue(_ action: SkydiveAction, at now: Double) -> [String: Any]? {
+        guard enabled, pending == nil, now - lastTick < 0.30 else { return nil }
+        pending = action
+        sentAt = now
+        return ["type":"skydive", "action":action.rawValue, "beacon":beacon]
+    }
+
+    mutating func receipt(_ fields: [String: Any]) -> (Bool, String)? {
+        guard let pending, fields["type"] as? String == "skydive",
+              fields["action"] as? String == pending.rawValue,
+              let status = fields["ok"] as? NSNumber, CFGetTypeID(status) == CFBooleanGetTypeID(),
+              let raw = fields["message"] as? String else { return nil }
+        let message = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else { return nil }
+        self.pending = nil
+        return (status.boolValue, String(message.prefix(120)))
+    }
+
+    mutating func check(_ now: Double) -> Bool {
+        if now - lastTick >= 0.30 { enabled = false }
+        guard pending != nil, now - sentAt >= 8 else { return false }
+        pending = nil
+        return true
+    }
 }
 
 struct Feedback {
@@ -19,6 +85,9 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var ready: ((Pairing, Bool) -> Void)?
     private(set) var retryable = false
     var interrupted: (() -> Void)?
+    var skydiveAvailable: ((Bool) -> Void)?
+    var skydiveResult: ((Bool, String) -> Void)?
+    private var commands = SkydiveCommands()
     private let worker = DispatchQueue(label: "DiveRelay.socket", qos: .userInteractive)
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
@@ -80,6 +149,11 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
 
     private func checkHealth() {
         let age = now - lastTick
+        let enabled = commands.enabled
+        if commands.check(now) {
+            report(false, "Mac 尚未确认操作，请查看画面核实。")
+        }
+        if enabled && !commands.enabled { availability(false) }
         if age > (beacon == 0 ? 12 : 2) {
             finish("连接超时，请检查网络。", retry: true)
         } else if active != 0, age > 0.32 || (!accepted && now - silentSince > 0.45) {
@@ -247,10 +321,17 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             if (object["press"] as? UInt32) == active { accepted = true }
             if (object["denied"] as? UInt32) == active { cancelTalk() }
         }
+        if type == "skydive" {
+            if let (ok, message) = commands.receipt(object) { report(ok, message) }
+            return
+        }
         guard type == "tick", let id = object["beacon"] as? UInt32, id > beacon else { return }
         beacon = id
         lastTick = now
-        mode = AudioMode(rawValue: object["mode"] as? String ?? "") ?? .off
+        mode = AudioMode.from(object)
+        let previous = commands.enabled
+        commands.observe(video.frames > 0 ? object["skydive"] : nil, beacon: id, now: lastTick)
+        if previous != commands.enabled { availability(commands.enabled) }
         if active != 0, mode == .off || (accepted && object["press"] as? UInt32 != active) {
             cancelTalk()
         }
@@ -263,6 +344,27 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         let peak = min(1, max(0, (object["peak"] as? Double ?? 0) / 25500))
         let stats = Feedback(mode: mode, volume: peak, frames: video.frames, size: video.resolution, fps: fps)
         DispatchQueue.main.async { self.feedback?(stats) }
+    }
+
+    private func availability(_ value: Bool) {
+        DispatchQueue.main.async { self.skydiveAvailable?(value) }
+    }
+
+    private func report(_ ok: Bool, _ text: String) {
+        DispatchQueue.main.async { self.skydiveResult?(ok, text) }
+    }
+
+    func request(_ action: SkydiveAction) {
+        let tapped = now
+        worker.async {
+            guard self.socket?.state == .running, self.phase == .watching,
+                  self.active == 0, self.now - tapped < 0.30,
+                  let message = self.commands.issue(action, at: self.now) else {
+                self.report(false, "操作未发送，请确认连接并松开说话按钮。")
+                return
+            }
+            self.control(message)
+        }
     }
 
     func view(_ crop: Crop) {

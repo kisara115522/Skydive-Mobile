@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1C46D198404D072BB76523B8 /* PairingImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D656E5DB23D91EB46E346EB /* PairingImage.swift */; };
 		203FDBE285DEEEAEF98C409B /* Relay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D51BC9D043075810E86FFA /* Relay.swift */; };
 		3A0731C59CE24D42257C0C5D /* Microphone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 907DA0D528C79CC3495080DC /* Microphone.swift */; };
 		4CA50698695737DE4F052228 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB5A5373ED6569F2355D8819 /* Video.swift */; };
@@ -30,6 +31,7 @@
 		41623F151AFE29A3AF20CC23 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		61D51BC9D043075810E86FFA /* Relay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Relay.swift; sourceTree = "<group>"; };
 		68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
+		6D656E5DB23D91EB46E346EB /* PairingImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingImage.swift; sourceTree = "<group>"; };
 		6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayController.swift; sourceTree = "<group>"; };
 		907DA0D528C79CC3495080DC /* Microphone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Microphone.swift; sourceTree = "<group>"; };
 		C0B055F08F30A4156F7135A8 /* RelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayTests.swift; sourceTree = "<group>"; };
@@ -73,6 +75,7 @@
 				E5C89F7F30AD5CEA19F6A56B /* Info.plist */,
 				907DA0D528C79CC3495080DC /* Microphone.swift */,
 				68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */,
+				6D656E5DB23D91EB46E346EB /* PairingImage.swift */,
 				61D51BC9D043075810E86FFA /* Relay.swift */,
 				6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */,
 				EB5A5373ED6569F2355D8819 /* Video.swift */,
@@ -171,6 +174,7 @@
 				7167D403F459B4275FA6D3C3 /* App.swift in Sources */,
 				3A0731C59CE24D42257C0C5D /* Microphone.swift in Sources */,
 				E0942E198AF062DE999187DB /* Pairing.swift in Sources */,
+				1C46D198404D072BB76523B8 /* PairingImage.swift in Sources */,
 				203FDBE285DEEEAEF98C409B /* Relay.swift in Sources */,
 				F69AEC00390B589A9CAFC469 /* RelayController.swift in Sources */,
 				4CA50698695737DE4F052228 /* Video.swift in Sources */,

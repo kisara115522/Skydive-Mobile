@@ -22,6 +22,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         void finish(String msg);
         void rect(double x,double y,double zoom);
         void audioError();
+        void skyMessage(String message);
     }
 
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
@@ -41,6 +42,16 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private int fps, serial;
     private final Pairing pairing;
     private boolean challenged,ready;
+    private volatile boolean control;
+    private volatile long busyUntil=0;
+    boolean canControl() { return control && first==0 && !closed; }
+    void skydive(String action) {
+        if(!canControl() || now()-last>300 || now()<busyUntil) {
+            ui.skyMessage("请等待连接就绪或上一条操作完成");return;
+        }
+        busyUntil=now()+7400;
+        socket.send("{\"type\":\"skydive\",\"action\":\""+action+"\",\"beacon\":"+beacon+"}");
+    }
     static long now() {return SystemClock.elapsedRealtime();}
 
     Link(Pairing pairing, Surface surface, UI ui) {
@@ -88,6 +99,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     last=now();
                     beacon=j.getInt("beacon");
                     mode=j.getString("mode");
+                    control=j.optBoolean("skydive",false);
                     ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+press+"}");
                     if (last-fpsTime>=1000) {
                         fps=(int)Math.round(frames.getAndSet(0)*1000.0/(last-fpsTime));
@@ -95,6 +107,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     }
                     if (first>0 && last-first>10000) { fail("未收到可解码画面，请检查 Mac 录屏权限");return; }
                     ui.status(mode,fps,j.optInt("peak"),j.optInt("press")!=0);
+                    break;
+                case "skydive":
+                    busyUntil=0;
+                    ui.skyMessage(j.optString("message","请查看 Mac 画面"));
                     break;
                 case "gate":
                     if (press!=0 && j.optInt("denied")==press) {release();ui.audioError();}

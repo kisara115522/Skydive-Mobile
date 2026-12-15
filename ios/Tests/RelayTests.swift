@@ -2,10 +2,78 @@ import XCTest
 import AVFoundation
 import Security
 import CryptoKit
+import CoreImage
+import ImageIO
 @testable import DiveRelay
 
 final class RelayTests: XCTestCase {
     private let token = String(repeating: "x", count: 32)
+
+    /// Generate a screenshot in memory. No PhotoKit access or simulator photos.
+    @MainActor
+    private func screenshot(_ codes: [String]) throws -> CGImageSource {
+        let ctx = CIContext(options: [.useSoftwareRenderer: true])
+        let images: [CGImage] = try codes.map { code in
+            let filter = try XCTUnwrap(CIFilter(name: "CIQRCodeGenerator"))
+            filter.setValue(Data(code.utf8), forKey: "inputMessage")
+            filter.setValue("M", forKey: "inputCorrectionLevel")
+            let image = try XCTUnwrap(filter.outputImage)
+            return try XCTUnwrap(ctx.createCGImage(image, from: image.extent))
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: max(1, codes.count) * 640, height: 720)
+        let data = UIGraphicsImageRenderer(size: size, format: format).pngData { renderer in
+            UIColor.white.setFill()
+            renderer.fill(CGRect(origin: .zero, size: size))
+            renderer.cgContext.interpolationQuality = .none
+            for (index, code) in images.enumerated() {
+                let width = code.width * (504 / code.width)
+                let destination = CGRect(x: index * 640 + (640-width)/2, y: (720-width)/2, width: width, height: width)
+                UIImage(cgImage: code).draw(in: destination)
+            }
+        }
+        return try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+    }
+
+    @MainActor
+    func testScreenshotPairingCode() throws {
+        let ordinary = "https://mac.example:8443/#" + token
+        let pin = String(repeating: "ab", count: 32)
+        let local = "https://192.168.1.2:8443/#" + token + "." + pin
+        let pair = try PairingImage.read(screenshot([ordinary])).get()
+        XCTAssertEqual(pair.name, "mac.example")
+        XCTAssertEqual(pair.secret, token)
+        XCTAssertNil(pair.pin)
+        let pinned = try PairingImage.read(screenshot([local])).get()
+        XCTAssertEqual(pinned.name, "192.168.1.2")
+        XCTAssertEqual(pinned.pin?.sha256, pin)
+        XCTAssertEqual(pinned.secret, token)
+    }
+
+    @MainActor
+    func testRejectAmbiguousScreenshots() throws {
+        let first = "https://mac.example:8443/#" + token
+        let second = "https://another.example:8443/#" + token
+        let unknown = "https://example.org/ordinary"
+        func expect(_ error: PairingImage.Failure, _ codes: [String]) throws {
+            let source = try screenshot(codes)
+            guard case .failure(let failure) = PairingImage.read(source) else {
+                return XCTFail("Invalid or ambiguous photo must not pair")
+            }
+            XCTAssertEqual(failure, error)
+        }
+        try expect(.missing, [])
+        try expect(.multiple, [first, second])
+        try expect(.multiple, [first, unknown])
+        try expect(.invalid, [unknown])
+        try expect(.invalid, ["https://10.1.2.3:8443/#" + token + ".invalid"])
+        try expect(.invalid, ["http://127.0.0.1:18861/#" + token])
+        XCTAssertThrowsError(try PairingImage.parse([first + "\n" + second]).get())
+        XCTAssertThrowsError(try PairingImage.parse(["https://mac.example@unknown.example:8443/#" + token]).get())
+        XCTAssertThrowsError(try PairingImage.parse([first, nil]).get())
+    }
 
     func testOriginAndCredentialSeparation() throws {
         let pair = try XCTUnwrap(Pairing("https://mac.example:8443/#" + token))
@@ -79,6 +147,45 @@ final class RelayTests: XCTestCase {
         XCTAssertEqual(try store.read()?.name, "other.example")
         try store.forget()
         XCTAssertNil(try store.read())
+    }
+
+    func testSkydiveCommandsFailClosed() {
+        var commands = SkydiveCommands()
+        XCTAssertNil(commands.issue(.open, at: 0))
+        commands.observe(nil, beacon: 1, now: 1)
+        commands.observe(NSNumber(value: 1), beacon: 2, now: 2)
+        XCTAssertFalse(commands.enabled)
+        commands.observe(true, beacon: 3, now: 3)
+        XCTAssertTrue(commands.enabled)
+        XCTAssertNil(commands.issue(.open, at: 3.31))
+        commands.observe(true, beacon: 4, now: 4)
+        let request = commands.issue(.open, at: 4.01)
+        XCTAssertEqual(request?["beacon"] as? UInt32, 4)
+        XCTAssertEqual(request?["action"] as? String, "open")
+        XCTAssertNil(commands.issue(.listen, at: 4.02))
+        XCTAssertNil(commands.receipt(["type":"skydive","action":"listen","ok":true,"message":"wrong"]))
+        XCTAssertNil(commands.receipt(["type":"skydive","action":"open","ok":1,"message":"not a boolean"]))
+        let rejected = commands.receipt(["type":"skydive","action":"open","ok":false,"message":"blocked"])
+        XCTAssertEqual(rejected?.0, false)
+        XCTAssertEqual(rejected?.1, "blocked")
+        XCTAssertNil(commands.receipt(["type":"skydive","action":"open","ok":true,"message":"duplicate"]))
+        commands.observe(false, beacon: 5, now: 5)
+        commands.observe(true, beacon: 3, now: 5)
+        XCTAssertNil(commands.issue(.end, at: 5))
+        commands.observe(true, beacon: 6, now: 6)
+        XCTAssertNotNil(commands.issue(.end, at: 6))
+        XCTAssertTrue(commands.check(15))
+        XCTAssertFalse(commands.enabled)
+        XCTAssertNil(commands.pending)
+        XCTAssertNil(commands.receipt(["type":"skydive","action":"end","ok":true,"message":"late"]))
+    }
+
+    func testAudioCompatibility() {
+        XCTAssertEqual(AudioMode.from(["mode":"blackhole"]), .blackhole)
+        XCTAssertEqual(AudioMode.from(["mode":"blackhole","mic":"mobile"]), .mobile)
+        XCTAssertEqual(AudioMode.from(["mode":"mobile"]), .mobile)
+        XCTAssertEqual(AudioMode.from(["mode":"off","mic":"mobile"]), .off)
+        XCTAssertEqual(AudioMode.from(["mode":"meter","mic":"mobile"]), .meter)
     }
 
     func testWireFormatAndCropLimits() {
@@ -194,6 +301,35 @@ final class RelayTests: XCTestCase {
     }
 
     @MainActor
+    func testSyntheticSkydiveActions() async throws {
+        let pairing = try await fixtureLink()
+        let surface = VideoSurface()
+        let relay = Relay(surface.display.sampleBufferRenderer)
+        defer { relay.close() }
+        var available = false
+        var replies: [(Bool,String)] = []
+        relay.skydiveAvailable = { available = $0 }
+        relay.skydiveResult = { replies.append(($0, $1)) }
+        relay.open(pairing)
+        for _ in 0..<50 {
+            if available { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertTrue(available)
+        XCTAssertTrue(replies.isEmpty)
+        for (index, action) in SkydiveAction.allCases.enumerated() {
+            relay.request(action)
+            for _ in 0..<30 {
+                if replies.count > index { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            XCTAssertEqual(replies.count, index + 1)
+            XCTAssertEqual(replies.last?.0, action != .listen)
+            XCTAssertEqual(replies.last?.1, "mock " + action.rawValue)
+        }
+    }
+
+    @MainActor
     func testPlayerControls() async throws {
         let pairing = try await fixtureLink()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
@@ -209,13 +345,17 @@ final class RelayTests: XCTestCase {
         let disconnect = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.configuration?.title == "断开" })
         let rotate = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "切换横竖屏" })
         let stage = try XCTUnwrap(surface.superview)
+        let remote = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Skydive 操作" })
+        XCTAssertTrue(remote.isHidden)
         controller.connect(pairing)
         defer { controller.disconnect("测试已结束") }
         for _ in 0..<50 {
-            if surface.display.sampleBufferRenderer.status == .rendering { break }
+            if !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTAssertFalse(stage.isHidden)
+        XCTAssertFalse(remote.isHidden)
+        XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听"])
         XCTAssertEqual(surface.display.videoGravity, .resizeAspect)
         XCTAssertEqual(surface.display.sampleBufferRenderer.status, .rendering)
         let before = stage.bounds.size
@@ -229,6 +369,8 @@ final class RelayTests: XCTestCase {
         XCTAssertTrue(stage.isHidden)
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         XCTAssertNil(surface.superview)
+        XCTAssertNil(remote.menu)
+        XCTAssertTrue(remote.isHidden)
         let freshSurface = try XCTUnwrap(stage.subviews.compactMap { $0 as? VideoSurface }.first)
         XCTAssertFalse(surface === freshSurface)
         controller.resume()
@@ -246,10 +388,13 @@ final class RelayTests: XCTestCase {
         let connect = try XCTUnwrap(buttons.first { $0.configuration?.title == "连接 Mac" })
         let forget = try XCTUnwrap(buttons.first { $0.configuration?.title == "忘记此 Mac" })
         let scan = try XCTUnwrap(buttons.first { $0.configuration?.title == "扫码更换 Mac" })
+        let photo = try XCTUnwrap(buttons.first { $0.configuration?.title == "从相册识别" })
         XCTAssertFalse(connect.isHidden)
+        XCTAssertTrue(photo.superview?.isHidden == true)
         XCTAssertTrue(forget.isHidden && scan.isHidden)
         more.sendActions(for: .touchUpInside)
         XCTAssertFalse(forget.isHidden || scan.isHidden)
+        XCTAssertTrue(photo.superview?.isHidden == false)
         more.sendActions(for: .touchUpInside)
         XCTAssertTrue(forget.isHidden && scan.isHidden)
         controller.background()

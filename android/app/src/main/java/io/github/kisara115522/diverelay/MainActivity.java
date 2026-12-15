@@ -1,6 +1,8 @@
 package io.github.kisara115522.diverelay;
 
 import android.Manifest;
+import android.content.Intent;
+import android.provider.MediaStore;
 import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -145,7 +147,10 @@ public final class MainActivity extends Activity {
             actions.addView(button("管理配对",false,v->manage()),lp(MATCH,dp(52),12));
         } else {
             actions.addView(button("扫描配对码",true,v->scan()),lp(MATCH,dp(56),0));
-            actions.addView(button("粘贴配对链接",false,v->pasteLink()),lp(MATCH,dp(52),12));
+            LinearLayout row=box(false);
+            grow(row,button("从相册识别",false,v->pickImage()));gap(row,10);
+            grow(row,button("粘贴链接",false,v->pasteLink()));
+            actions.addView(row,lp(MATCH,dp(52),12));
         }
         help=text(error.isEmpty()?"仅在按住时发送语音":error,13,error.isEmpty()?DIM:0xffffad98,false);
         help.setGravity(Gravity.CENTER);
@@ -158,10 +163,11 @@ public final class MainActivity extends Activity {
     void manage(){
         cancelRetry();
         new android.app.AlertDialog.Builder(this).setTitle("管理配对")
-            .setItems(new String[]{"扫描新配对码","粘贴新配对链接","忘记此 Mac"},(d,i)->{
+            .setItems(new String[]{"扫描新配对码","从相册识别","粘贴新配对链接","忘记此 Mac"},(d,i)->{
                 if(i==0)scan();
-                if(i==1)pasteLink();
-                if(i==2)new android.app.AlertDialog.Builder(this)
+                if(i==1)pickImage();
+                if(i==2)pasteLink();
+                if(i==3)new android.app.AlertDialog.Builder(this)
                     .setMessage("忘记后，需要在电脑旁重新扫码。")
                     .setPositiveButton("忘记",(dialog,k)->{Pairing.forget(this);showHome("已忘记 Mac");})
                     .setNegativeButton("取消",null).show();
@@ -174,10 +180,47 @@ public final class MainActivity extends Activity {
         connect(value.toString());
     }
 
+    private static final int PICK_IMAGE=128;
+    void pickImage() {
+        Intent choose=new Intent(Build.VERSION.SDK_INT>=33 ? MediaStore.ACTION_PICK_IMAGES : Intent.ACTION_OPEN_DOCUMENT);
+        choose.setType("image/*");
+        if(choose.resolveActivity(getPackageManager())==null) {
+            choose=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*");
+        }
+        try {startActivityForResult(choose,PICK_IMAGE);}
+        catch(android.content.ActivityNotFoundException ex){help.setText("未找到照片选择器，请粘贴链接。");}
+    }
+    @Override protected void onActivityResult(int code,int result,Intent data) {
+        super.onActivityResult(code,result,data);
+        if(code!=PICK_IMAGE || result!=RESULT_OK || data==null || live)return;
+        int generation=screenId;
+        help.setText("正在本机识别…");
+        new Thread(()->{
+            try {
+                String text=Gallery.read(getContentResolver(),data.getData());
+                var uri=java.net.URI.create(text);
+                if(uri.getHost()==null || uri.getRawUserInfo()!=null ||
+                   !("https".equals(uri.getScheme()) ||
+                    ("http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()))))
+                    throw new IllegalArgumentException();
+                ui.post(()->{
+                    if(isFinishing() || isDestroyed() || generation!=screenId)return;
+                    help.setText("仅在按住时发送语音");
+                    new android.app.AlertDialog.Builder(this).setTitle("配对这台 Mac？")
+                        .setMessage(uri.getHost()+"\n\n请确认这是你自己的 Mac。照片只在本机识别。")
+                        .setPositiveButton("配对",(d,i)->connect(text))
+                        .setNegativeButton("取消",null).show();
+                });
+            } catch (Exception ex) {
+                ui.post(()->{if(generation==screenId)help.setText("请选一张只含一个清晰配对码的图片");});
+            }
+        },"Local QR").start();
+    }
+
     void scan() {
         GmsBarcodeScanning.getClient(this).startScan()
             .addOnSuccessListener(code->{if(code.getRawValue()!=null)connect(code.getRawValue());})
-            .addOnFailureListener(e->help.setText("扫码服务不可用，请粘贴完整链接。"));
+            .addOnFailureListener(e->help.setText("扫码服务不可用，请从相册识别或粘贴链接。"));
     }
     void connect(String raw) {
         if(link!=null || live || isFinishing())return;
@@ -209,6 +252,18 @@ public final class MainActivity extends Activity {
         top.setBackground(bg(0xb6131b1e,18));
         top.setPadding(dp(10),dp(6),dp(6),dp(6));
         status=text("连接中…",14,MINT,true);
+        status.setOnClickListener(v->{
+            Link current=link;
+            if(current==null || !current.canControl())return;
+            release();
+            ui.removeCallbacks(hide);
+            new android.app.AlertDialog.Builder(this).setTitle("Skydive")
+                .setItems(new String[]{"打开 Skydive","开始监听","结束监听"},(dialog,index)->{
+                    if(current==link)current.skydive(new String[]{"open","listen","end"}[index]);
+                }).setOnDismissListener(d->{if(live)bars(true);}).show();
+        });
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setMinHeight(dp(44));
         grow(top,status);
         rotate=button("横屏",false,v->{
             setRequestedOrientation(wide()?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -271,6 +326,7 @@ public final class MainActivity extends Activity {
         public void rect(double cx,double cy,double zoom){post(()->{
             if(Link.now()-lastView>60){x=cx;y=cy;z=zoom;}
         });}
+        public void skyMessage(String message){post(()->toast(message));}
         public void audioError(){post(()->{release();toast("音频未送达，请检查权限或连接");});}
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
@@ -278,7 +334,10 @@ public final class MainActivity extends Activity {
                 wantsConnection=true;
                 retries=0;
                 boolean enabled=!mode.equals("off");
-                status.setText("●  "+(active?"正在送音":mode.equals("meter")?"仅测音":enabled?"已连接":"仅观看"));
+                boolean hasMenu=link!=null && link.canControl();
+                status.setText(hasMenu ? (active?"送音中 ▾":"Skydive ▾") :
+                        "●  "+(active?"正在送音":mode.equals("meter")?"仅测音":enabled?"已连接":"仅观看"));
+                status.setEnabled(hasMenu);
                 modeText.setText(active?"电平  "+(level*100/32768)+"%":width+" × "+height);
                 details.setText(String.format(Locale.ROOT,"%d fps   ·   %.1f×",fps,z));
                 talk.setEnabled(enabled);talk.setAlpha(enabled?1:.5f);

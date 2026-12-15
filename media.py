@@ -1,6 +1,7 @@
 """Local transport endpoints. Never open a default audio device."""
 import asyncio
-import fractions
+from dataclasses import dataclass
+import sys
 import logging
 import math
 from pathlib import Path
@@ -8,11 +9,9 @@ import struct
 import threading
 import time
 
-import av
-from aiortc import MediaStreamTrack
-from aiortc.mediastreams import MediaStreamError
-
 ROOT = Path(__file__).resolve().parent
+CAPTURE = (Path(sys.executable).resolve().parents[3] / "capture"
+           if getattr(sys, "frozen", False) else ROOT / ".build/capture")
 HZ = 48_000
 FRAME = 480  # 10 ms of mono, signed little-endian PCM
 AUDIO = struct.Struct("!III")  # press, sequence, last server beacon
@@ -20,12 +19,21 @@ VIDEO = struct.Struct("!IQB")  # payload length, mach uptime ns, IDR flag
 BH = "BlackHole 2ch"
 
 
-class Screen(MediaStreamTrack):
-    kind = "video"
+MIC = "Skydive Mobile Mic"
+
+
+@dataclass(frozen=True, slots=True)
+class Packet:
+    payload: bytes
+    pts: int
+    is_keyframe: bool
+
+
+class Screen:
 
     def __init__(self, display, width, bitrate):
-        super().__init__()
-        self.args = [str(ROOT / ".build/capture"), str(display), str(width), str(bitrate)]
+        self.live = True
+        self.args = [str(CAPTURE), str(display), str(width), str(bitrate)]
         self.process = None
         self.first_ns = None
         self.last_key = 0.0
@@ -35,8 +43,8 @@ class Screen(MediaStreamTrack):
 
     async def recv(self):
         async with self.lock:
-            if self.readyState != "live":
-                raise MediaStreamError
+            if not self.live:
+                raise RuntimeError("capture closed")
             if not self.process:
                 self.process = await asyncio.create_subprocess_exec(
                     *self.args, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE)
@@ -50,18 +58,14 @@ class Screen(MediaStreamTrack):
             data = await asyncio.wait_for(reader.readexactly(length), 2)
         except (ValueError, asyncio.IncompleteReadError, TimeoutError):
             logging.error("Screen stream ended")
-            self.stop()
-            raise MediaStreamError
+            self.live = False
+            raise RuntimeError("capture failed") from None
         if self.first_ns is None:
             self.first_ns = ns
         if key:
             self.last_key = time.monotonic()
-        packet = av.Packet(data)
-        packet.pts = packet.dts = (ns-self.first_ns)*90_000//1_000_000_000
-        packet.time_base = fractions.Fraction(1, 90_000)
-        packet.is_keyframe = bool(key)
         self.frames += 1
-        return packet
+        return Packet(data, (ns-self.first_ns)*90_000//1_000_000_000, bool(key))
 
     def command(self, line):
         if self.process and self.process.returncode is None and not self.process.stdin.is_closing():
@@ -78,7 +82,7 @@ class Screen(MediaStreamTrack):
         self.command(" ".join(map(str,self.rect)))
 
     async def close(self):
-        self.stop()
+        self.live = False
         async with self.lock:
             p = self.process
             if p and p.returncode is None:
@@ -92,13 +96,17 @@ class Screen(MediaStreamTrack):
 
 
 def blackhole(sd):
+    return output_device(sd, BH)
+
+
+def output_device(sd, name):
     hits = [i for i, d in enumerate(sd.query_devices())
-            if d["name"] == BH and d["max_output_channels"] == d["max_input_channels"] == 2
+            if d["name"] == name and d["max_output_channels"] == d["max_input_channels"] == 2
             and sd.query_hostapis(d["hostapi"])["name"] == "Core Audio"]
     if len(hits) != 1:
-        raise RuntimeError("需要 BlackHole 2ch。未选择任何替代设备。")
+        raise RuntimeError(f"未检测到 {name}。请检查安装并重启 Mac。")
     if sd.default.device[1] == hits[0]:
-        raise RuntimeError("请先把系统输出从 BlackHole 改回扬声器或耳机，避免声音回流。")
+        raise RuntimeError("请将系统输出改为扬声器或耳机，避免声音回流。")
     return hits[0]
 
 
@@ -119,9 +127,9 @@ class Voice:
         self.last_seq = -1
         self.deadline = 0.0
         self.last_audio = 0.0
-        if mode == "blackhole":
+        if mode in ("blackhole", "mobile"):
             import sounddevice as sd
-            device = blackhole(sd)
+            device = output_device(sd, MIC if mode == "mobile" else BH)
             self.stream = sd.RawOutputStream(
                 samplerate=HZ, blocksize=FRAME, channels=2, device=device, dtype="int16",
                 callback=self.render, latency="low")

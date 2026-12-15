@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import hmac
+import hashlib
 from pathlib import Path
 import secrets
 import sqlite3
@@ -29,6 +30,21 @@ class Devices:
         with self.db:
             self.db.execute("INSERT OR IGNORE INTO devices VALUES (?)",(pub,))
 
+    @staticmethod
+    def fingerprint(pub):
+        return hashlib.sha256(pub).hexdigest()[:16]
+
+    def list_ids(self):
+        return [self.fingerprint(row[0]) for row in self.db.execute("SELECT pub FROM devices ORDER BY rowid")]
+
+    def revoke(self, fingerprint):
+        with self.db:
+            for (pub,) in self.db.execute("SELECT pub FROM devices").fetchall():
+                if hmac.compare_digest(self.fingerprint(pub), fingerprint):
+                    self.db.execute("DELETE FROM devices WHERE pub=?", (pub,))
+                    return True
+        return False
+
     def revoke_all(self):
         with self.db:
             self.db.execute("DELETE FROM devices")
@@ -37,6 +53,9 @@ class Devices:
 class Auth:
     def __init__(self,devices):
         self.devices=devices
+        self.renew()
+
+    def renew(self):
         self.token=secrets.token_urlsafe(24)
         self.expires=time.monotonic()+300
 
