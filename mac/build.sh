@@ -11,7 +11,7 @@ work="$(mktemp -d "$PWD/.build/macos.XXXXXXXX")"
 echo "Build folder $work"
 app="$work/host-root/Skydive Mobile.app"
 mic="$work/mic-root/SkydiveMobileMic.driver"
-version="0.3.0"
+version="0.4.1"
 product="$work/Skydive-Mobile-$version-arm64.pkg"
 mkdir -p "$app/Contents/"{MacOS,Resources,Helpers} "$mic/Contents/MacOS" "$work/packages" "$work/SkydiveMobile.iconset"
 export MACOSX_DEPLOYMENT_TARGET=14.0
@@ -20,6 +20,8 @@ python="$PWD/.venv/bin/python"
 "$python" -m unittest discover -s tests -q
 xcrun swiftc -parse-as-library -warnings-as-errors mac/App/VoiceControl.swift mac/Tests/VoiceControlTest.swift -o "$work/check-voice"
 "$work/check-voice"
+xcrun swiftc -parse-as-library -warnings-as-errors mac/App/PermissionReturn.swift mac/Tests/PermissionReturnTest.swift -o "$work/check-permission"
+"$work/check-permission"
 signer="${APP_SIGN_ID:--}"
 sign_options=(--force --sign "$signer" --timestamp=none)
 freeze_options=()

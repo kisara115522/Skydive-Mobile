@@ -57,7 +57,7 @@ struct SetupGuide: View {
         Group {
             Text("先在 Mac 上允许录屏，再用手机扫码。只看画面，完成前三步就可以开始。")
             status(model.readyForScreen ? "屏幕录制已允许" : "等待录屏授权", model.readyForScreen)
-            Text("在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」打开 Skydive Mobile。按系统提示退出并重新打开，回来后点「重新检查」。")
+            Text("在「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」打开 Skydive Mobile。若系统提示「退出并重新打开」，只需重开 App。授权后会回到这一步。")
             HStack {
                 Button(model.readyForScreen ? "打开录屏设置" : "允许屏幕录制") {
                     if model.readyForScreen { model.privacy("ScreenCapture") } else { model.askScreen() }
@@ -126,7 +126,7 @@ struct SetupGuide: View {
 
     private var microphone: some View {
         Group {
-            Text("竖起手机。iPhone 点「启用麦克风」，Android 点「按住测音」。授权后再按住说句话，看到音量变化就可以切换输入。")
+            Text("竖起手机，点「按住测音」。授权后再按住说句话，看到音量变化就可以切换输入。")
             status(model.hasMic ? "已安装 Skydive Mobile Mic" : "用完整安装包装入 Skydive Mobile Mic，重启 Mac",model.hasMic)
             status("主机使用「手机麦克风」",model.online && model.mode=="mobile")
             if model.started && model.mode != "mobile" {
@@ -157,8 +157,8 @@ struct SetupGuide: View {
                 Button("重新检查") { model.refresh() }.buttonStyle(ActionStyle())
                 Button("打开 Skydive") { model.perform("open") }.buttonStyle(ActionStyle())
             }
-            Toggle("允许已配对手机唤起 Skydive 和操作监听按钮",isOn:$model.allowActions)
-            Text("手机轻点画面，打开「Skydive → 开始监听」。看到 Mac 已在监听后，按住底部按钮说话，松手停止送音。")
+            Toggle("允许已配对手机打开 Skydive 和发送语音快捷键",isOn:$model.allowActions)
+            Text("核对 Mac 快捷键。手机「开始监听」发送 ⌥ 空格，「结束监听」发送 ⇧⌘.。确认正在监听后再按住说话，松手停止送音。")
             Text("结束时点「Skydive → 结束监听」，确认 Mac 停止监听后再停主机。").foregroundStyle(accent)
         }
     }

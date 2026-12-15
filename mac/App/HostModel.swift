@@ -44,6 +44,12 @@ final class HostModel: ObservableObject {
     @Published private(set) var sharingDetected=false
     @Published private(set) var checkedSharing=false
     private var asleep=false
+    var visiblePage=0 {
+        didSet {
+            if let request=PermissionReturn.pending(), request.page != visiblePage {PermissionReturn.clear()}
+        }
+    }
+    var awaitingPermission: ((PermissionReturn.Kind)->Void)?
     var statusChanged: ((String)->Void)?
     var onStopped: (() -> Void)?
     var started: Bool {phase != .stopped}
@@ -336,10 +342,17 @@ final class HostModel: ObservableObject {
     }
 
     func privacy(_ anchor:String) {
+        if anchor=="ScreenCapture" && !readyForScreen {awaitingPermission?(.screen)}
+        if anchor=="Accessibility" && !access {awaitingPermission?(.accessibility)}
+        if anchor=="LocalNetwork" {awaitingPermission?(.localNetwork)}
         openSettings("com.apple.preference.security?Privacy_"+anchor,path:"隐私与安全性")
     }
     func askScreen() {
-        if !readyForScreen && !CGRequestScreenCaptureAccess() {privacy("ScreenCapture")}
+        guard !readyForScreen else {return}
+        awaitingPermission?(.screen)
+        if !CGRequestScreenCaptureAccess() {
+            openSettings("com.apple.preference.security?Privacy_ScreenCapture",path:"隐私与安全性 → 屏幕与系统音频录制")
+        }
         refresh()
     }
 }

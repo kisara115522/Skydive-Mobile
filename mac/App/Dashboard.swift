@@ -31,7 +31,7 @@ struct Dashboard:View {
         self.model=model
         let defaults=UserDefaults.standard
         let first=defaults.object(forKey:"resume")==nil && !defaults.bool(forKey:"setupSeen")
-        _page=State(initialValue:page ?? (first || defaults.bool(forKey:"setupOpen") ? 4:0))
+        _page=State(initialValue:page ?? PermissionReturn.pending()?.page ?? (first || defaults.bool(forKey:"setupOpen") ? 4:0))
     }
     private var status:String {
         switch model.phase {
@@ -96,7 +96,7 @@ struct Dashboard:View {
                         UserDefaults.standard.set(true,forKey:"setupOpen")
                         page=4
                     }.buttonStyle(.plain).foregroundStyle(mint)
-                    Button("退出应用") { NSApp.terminate(nil) }.buttonStyle(.plain)
+                    Button("退出应用") { PermissionReturn.clear(); NSApp.terminate(nil) }.buttonStyle(.plain)
                 }.font(.caption).foregroundStyle(secondary)
             }
         }.padding(.horizontal,24).padding(.vertical,22)
@@ -104,6 +104,8 @@ struct Dashboard:View {
         .background(Color(red:0.044,green:0.065,blue:0.077))
         .preferredColorScheme(.dark).tint(mint)
         .animation(.easeOut(duration:0.17),value:page)
+        .onAppear { model.visiblePage=page }
+        .onChange(of:page) { _,newPage in model.visiblePage=newPage }
         .alert("撤销配对？",isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
             Button("撤销",role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
             Button("取消",role:.cancel){}
@@ -193,7 +195,7 @@ struct Dashboard:View {
     private var pairing:some View {
         VStack(spacing:15) {
             Text("配对新手机").font(.title2.bold())
-            Text("手机打开 Skydive Mobile，点「扫码配对」或「扫描配对码」。").foregroundStyle(secondary)
+            Text("手机打开 Skydive Mobile，点「扫描配对码」。").foregroundStyle(secondary)
             if let image=Self.qr(model.pairLink) {
                 Image(nsImage:image).interpolation(.none).resizable().frame(width:240,height:240)
                     .padding(22).background(.white,in:RoundedRectangle(cornerRadius:18))
@@ -284,7 +286,7 @@ struct Dashboard:View {
         VStack(alignment:.leading,spacing:14){
             Toggle("登录时启动",isOn:Binding(get:{model.login},set:model.setLogin))
             Toggle("主机启动时打开 Skydive",isOn:$model.launchSky)
-            Toggle("允许已配对手机唤起 Skydive 和操作监听按钮",isOn:$model.allowActions)
+            Toggle("允许已配对手机打开 Skydive 和发送语音快捷键",isOn:$model.allowActions)
             Toggle("允许已配对手机点击共享屏幕（需要辅助功能）",isOn:$model.allowClicks)
             Toggle("手机麦克风模式下自动切换 Mac 输入",isOn:$model.switchMic).disabled(model.started)
             Divider()
@@ -300,7 +302,7 @@ struct Dashboard:View {
             choice(model.readyForScreen ? "屏幕录制已允许":"未允许屏幕录制") {
                 Button("系统设置"){model.privacy("ScreenCapture")}
             }
-            choice(model.access ? "辅助功能已允许":"辅助功能 · 监听按钮需要") {
+            choice(model.access ? "辅助功能已允许":"辅助功能 · 快捷键和点击需要") {
                 Button("系统设置"){model.privacy("Accessibility")}
             }
             choice(model.hasMic ? "已安装 Skydive Mobile Mic":"未检测到手机麦克风") {
