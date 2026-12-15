@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     static final int MINT=0xff83f1c6, DARK=0xff0b1113, WHITE=0xfff2f8fa, DIM=0xff99afb6;
     static final int MATCH=-1, WRAP=-2;
     final Handler ui=new Handler(Looper.getMainLooper());
+    CaptureSettings capture;
     FrameLayout root;
     LinearLayout home,top,bottom,actions;
     ScrollView landing;
@@ -29,8 +30,21 @@ public final class MainActivity extends Activity {
     SurfaceView surface;
     FrameLayout offline;
     TextView reconnectButton,returnHome,connectionIssue;
-    TextView help,status,details,talk,rotate,modeText,operate;
+    TextView help,status,details,talk,rotate,modeText,operate,autoRotate,leave,fit,voiceMode;
+    View topShade,bottomShade;
+    boolean liveMic,compactControls;
+    private boolean showMenu;
     boolean controlling;
+    private PointerOverlay pointer;
+    void cancelPointer(){
+        if(pointer!=null)pointer.cancel();
+    }
+    private void removePointer(){
+        if(pointer==null)return;
+        pointer.cancel();
+        root.removeView(pointer);
+        pointer=null;
+    }
     Link link;
     MacLoginDialog desktop;
     String verifiedOrigin,verifiedPeer;
@@ -103,6 +117,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        capture=new CaptureSettings(this);
         Language.initialize(this);
         getWindow().setNavigationBarColor(DARK);
         root=new FrameLayout(this);
@@ -127,6 +142,7 @@ public final class MainActivity extends Activity {
         }
     }
     void showHome(String error) {
+        removePointer();
         ++screenId;
         loginRequested=false;live=false;heldPress=0;controlling=false;audio="off";width=16;height=10;
         ui.removeCallbacks(hide);ui.removeCallbacks(finalView);
@@ -139,6 +155,7 @@ public final class MainActivity extends Activity {
         connecting=false;
         if(surface!=null){root.removeView(surface);surface=null;}
         root.setOnTouchListener(null);
+        CaptureSettings.apply(getWindow(),!known || capture.allowed(CaptureSettings.Page.HOME));
         if(reuse) {
             setConnecting(false);
             help.setText(error);
@@ -153,8 +170,6 @@ public final class MainActivity extends Activity {
         landing.setFillViewport(true);
         landing.setBackgroundColor(DARK);
         root.addView(landing,MATCH,MATCH);
-        if(known)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
         home=box(true);
         home.setGravity(Gravity.CENTER_HORIZONTAL);
         home.setPadding(dp(26),dp(40),dp(26),dp(28));
@@ -179,7 +194,7 @@ public final class MainActivity extends Activity {
             String guidance=Boolean.FALSE.equals(screenSharing) ?
                 tr("未检测到系统屏幕共享。请先在 Mac 上开启，仅允许自己的账户。") :
                 screenSharing==null ? tr("请点「检查并重连」，重新获取 Mac 状态。") :
-                !Boolean.TRUE.equals(tailnet) ? tr("内置登录需要在 Mac 选择「外出 · Tailscale」并重新配对。") :
+                !Boolean.TRUE.equals(tailnet) ? tr("内置登录仅适用于 Tailscale 域名模式。使用 IP 直连或同一网络时，请先在 Mac 上解锁。") :
                 verifiedOrigin==null ? tr("登录会话已结束。请点「检查并重连」确认 Mac 当前状态。") :
                 verifiedPeer==null || verifiedPeer.isEmpty() ? tr("请更新 Mac 主机并确认 Tailscale 已连接，再点「检查并重连」。") :
                 tr("画面与语音已暂停。登录正在运行 Skydive 的 Mac 用户后，可切回高清。");
@@ -212,8 +227,13 @@ public final class MainActivity extends Activity {
             grow(row,button(tr("从相册识别"),false,v->pickImage()));gap(row,10);
             grow(row,button(tr("粘贴链接"),false,v->pasteLink()));
             actions.addView(row,lp(MATCH,dp(52),12));
+            TextView manual=button(tr("手动输入配对链接"),false,v->manualLink());
+            manual.setTextSize(14);
+            manual.setTextColor(MINT);
+            manual.setBackgroundColor(Color.TRANSPARENT);
+            actions.addView(manual,lp(MATCH,dp(44),6));
         }
-        help=text(error.isEmpty()?(lockNotice?tr("解锁后再连接 · 麦克风保持关闭"):tr("仅在按住时发送语音")):error,13,error.isEmpty()?DIM:0xffffad98,false);
+        help=text(error.isEmpty()?(lockNotice?tr("解锁后再连接 · 麦克风保持关闭"):tr("麦克风默认关闭，可切换按键语音和实时语音")):error,13,error.isEmpty()?DIM:0xffffad98,false);
         help.setGravity(Gravity.CENTER);
         help.setMinHeight(dp(42));
         home.addView(help,lp(MATCH,WRAP,10));
@@ -221,7 +241,19 @@ public final class MainActivity extends Activity {
         language.setTextSize(13);
         language.setTextColor(MINT);
         language.setBackgroundColor(Color.TRANSPARENT);
-        home.addView(language,lp(WRAP,dp(44),0));
+        TextView screenshots=button(tr("截屏与录屏"),false,v->{
+            if(live || connecting || desktop!=null)return;
+            cancelRetry();
+            capture.open(this);
+        });
+        screenshots.setTextSize(13);
+        screenshots.setTextColor(MINT);
+        screenshots.setBackgroundColor(Color.TRANSPARENT);
+        LinearLayout settings=box(false);
+        settings.addView(language,lp(WRAP,dp(46),0));
+        gap(settings,12);
+        settings.addView(screenshots,lp(WRAP,dp(46),0));
+        home.addView(settings,lp(WRAP,WRAP,0));
         actions.addView(button(tr("图文教程"),false,v->{
             cancelRetry();
             try {new SetupGuide(this).open();}
@@ -380,15 +412,32 @@ public final class MainActivity extends Activity {
         cancelRetry();
         endLogin();
         new android.app.AlertDialog.Builder(this).setTitle(tr("管理配对"))
-            .setItems(new String[]{tr("扫描新配对码"),tr("从相册识别"),tr("粘贴新配对链接"),tr("忘记此 Mac")},(d,i)->{
+            .setItems(new String[]{tr("扫描新配对码"),tr("从相册识别"),tr("粘贴新配对链接"),tr("忘记此 Mac"),tr("手动输入配对链接")},(d,i)->{
                 if(i==0)scan();
                 if(i==1)pickImage();
                 if(i==2)pasteLink();
+                if(i==4)manualLink();
                 if(i==3)new android.app.AlertDialog.Builder(this)
                     .setMessage(tr("忘记后，需要在电脑旁重新扫码。"))
                     .setPositiveButton(tr("忘记"),(dialog,k)->{Pairing.forget(this);loginReturn.cancel();lockNotice=false;screenSharing=null;tailnet=null;showHome(tr("已忘记 Mac"));})
                     .setNegativeButton(tr("取消"),null).show();
             }).show();
+    }
+    void manualLink(){
+        if(connecting || live)return;
+        EditText link=new EditText(this);
+        link.setHint("https://…/#…");
+        link.setSingleLine();
+        link.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        link.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        link.setSaveEnabled(false);
+        link.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2048)});
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(tr("手动输入配对链接"))
+            .setMessage(tr("在 Mac 点「添加手机 → 复制配对链接」。完整链接含地址和一次性配对码，单独输入 IP 无法配对。"))
+            .setView(link)
+            .setPositiveButton(tr("确认 Mac 地址"),(dialog,i)->confirmHost(link.getText().toString()))
+            .setNegativeButton(tr("取消"),null).show();
     }
     void pasteLink(){
         var clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
@@ -432,7 +481,7 @@ public final class MainActivity extends Activity {
                     throw new IllegalArgumentException();
                 ui.post(()->{
                     if(isFinishing() || isDestroyed() || generation!=screenId)return;
-                    help.setText(tr("仅在按住时发送语音"));
+                    help.setText(tr("麦克风默认关闭，可切换按键语音和实时语音"));
                     confirmHost(text);
                 });
             } catch (Exception ex) {
@@ -457,7 +506,7 @@ public final class MainActivity extends Activity {
         super.onRequestPermissionsResult(code,permissions,results);
         if(code!=60 || !live || isFinishing() || isDestroyed())return;
         if(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED){
-            toast(tr("麦克风已就绪，重新按住即可说话"));return;
+            toast(tr("麦克风已就绪，请再次操作语音按钮"));return;
         }
         new android.app.AlertDialog.Builder(this).setTitle(tr("开启手机麦克风"))
             .setMessage(tr("在「权限 → 麦克风」选择「仅在使用中允许」，回到画面后再按住说话。"))
@@ -467,7 +516,6 @@ public final class MainActivity extends Activity {
     void connect(String raw) {
         if(link!=null || live || connecting || isFinishing() || isDestroyed())return;
         if(raw!=null && raw.isBlank()){help.setText(tr("请先粘贴 Mac 生成的配对链接"));return;}
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         final Pairing pair;
         try{pair=new Pairing(this,raw);}catch(RuntimeException e){
             if(offline!=null)leavePlayer(tr("请重新配对这台 Mac"));else help.setText(tr("无效的配对链接"));
@@ -486,6 +534,8 @@ public final class MainActivity extends Activity {
             catch(RuntimeException e){showOffline(tr("请确认主机在线后重试"));}
             return;
         }
+        CaptureSettings.apply(getWindow(),capture.allowed(CaptureSettings.Page.DESKTOP)
+            && (!homeKnown || capture.allowed(CaptureSettings.Page.HOME)));
         setConnecting(true);
         // Decode behind the opaque home screen. Keep it mounted across retries.
         surface=new SurfaceView(this);
@@ -505,8 +555,12 @@ public final class MainActivity extends Activity {
     }
 
     void showPlayer(){
+        removePointer();
+        pointer=new PointerOverlay(this);
+        root.addView(pointer,MATCH,MATCH);
         connecting=false;
         live=true;
+        CaptureSettings.apply(getWindow(),capture.allowed(CaptureSettings.Page.DESKTOP));
         if(offline!=null){
             root.removeView(offline);
             offline=null;
@@ -517,9 +571,15 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(Color.BLACK);
         immersive(true);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        liveMic=false;
+        showMenu=false;
+        topShade=new View(this);
+        bottomShade=new View(this);
+        topShade.setBackground(PlayerChrome.scrim(true));
+        bottomShade.setBackground(PlayerChrome.scrim(false));
+        root.addView(topShade,new FrameLayout.LayoutParams(MATCH,dp(118),Gravity.TOP));
+        root.addView(bottomShade,new FrameLayout.LayoutParams(MATCH,dp(146),Gravity.BOTTOM));
         top=box(false);
-        top.setBackground(bg(0xb6131b1e,18));
-        top.setPadding(dp(10),dp(6),dp(6),dp(6));
         status=text(tr("连接中…"),14,MINT,true);
         status.setOnClickListener(v->{
             Link current=link;
@@ -531,72 +591,70 @@ public final class MainActivity extends Activity {
                     if(current==link)current.skydive(new String[]{"open","listen","end"}[index]);
                 }).setOnDismissListener(d->{if(live)bars(true);}).show();
         });
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        status.setMinHeight(dp(44));
-        status.setSingleLine(true);
-        status.setAutoSizeTextTypeUniformWithConfiguration(10,14,1,android.util.TypedValue.COMPLEX_UNIT_SP);
-        grow(top,status);
+        top.addView(status,WRAP,dp(44));
+        grow(top,new Space(this));
         rotate=button(tr("横屏"),false,v->{
             setRequestedOrientation(wide()?ActivityInfo.SCREEN_ORIENTATION_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
             bars(true);
         });
         rotate.setOnLongClickListener(v->{setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);toast(tr("已跟随系统旋转"));return true;});
-        top.addView(button(tr("自动"),false,v->{
+        autoRotate=button(tr("自动"),false,v->{
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             bars(true);
-        }));gap(top,5);
-        top.addView(rotate);gap(top,6);
-        TextView leave=button(tr("断开"),false,v->requestDisconnect());
-        leave.setTextColor(0xffffb19b);top.addView(leave);
-        var t=new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.TOP);
-        t.setMargins(dp(14),dp(22),dp(14),0);root.addView(top,t);
-        bottom=box(false);bottom.setPadding(dp(8),dp(8),dp(8),dp(8));
-        bottom.setBackground(bg(0xcc111a1d,18));
+        });
+        top.addView(autoRotate);gap(top,8);
+        top.addView(rotate);gap(top,8);
+        leave=button(tr("断开"),false,v->requestDisconnect());
+        top.addView(leave);
+        root.addView(top,new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.TOP));
+        bottom=box(false);
         LinearLayout meta=box(true);
         modeText=text(tr("等待画面"),13,WHITE,true);details=text("H.264",11,DIM,false);
-        meta.addView(modeText);meta.addView(details,lp(MATCH,WRAP,5));
+        modeText.setSingleLine(true);details.setSingleLine(true);
+        meta.addView(modeText);meta.addView(details,lp(MATCH,WRAP,3));
+        PlayerChrome.panel(meta);
         grow(bottom,meta);
-        bottom.addView(button(tr("全景"),false,v->{setView(.5,.5,1);bars(true);}));
         gap(bottom,8);
-        talk=button(tr("按住说话"),true,v->{});
-        talk.setEnabled(false);talk.setAlpha(.5f);
-        talk.setSingleLine(true);talk.setAutoSizeTextTypeWithDefaults(TextView.AUTO_SIZE_TEXT_TYPE_NONE);
+        fit=button(tr("全景"),false,v->{setView(.5,.5,1);bars(true);});
+        bottom.addView(fit);
+        root.addView(bottom,new FrameLayout.LayoutParams(WRAP,WRAP,Gravity.BOTTOM|Gravity.START));
+        voiceMode=button(tr("按键"),false,v->switchVoiceMode());
+        root.addView(voiceMode,new FrameLayout.LayoutParams(WRAP,dp(46),Gravity.BOTTOM|Gravity.END));
+        talk=button(tr("按住说话"),true,v->{
+            if(!liveMic)return;
+            if(heldPress==0)startVoice();else release();
+        });
+        talk.setEnabled(false);
         talk.setOnTouchListener((v,e)->{
+            if(liveMic)return false; // require a complete tap to open the live mic
             switch(e.getActionMasked()){
-                case MotionEvent.ACTION_DOWN:
-                    if(!v.isEnabled() || !live || link==null || !link.hasFrame())return true;
-                    if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
-                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},60);return true;
-                    }
-                    if(heldPress!=0)return true;
-                    heldPress=link.down();
-                    if(heldPress==0){toast(tr("连接还没就绪，请稍后再按住说话"));return true;}
-                    ui.removeCallbacks(hide);styleTalk();
-                    if(floating)bars(false);
-                    break;
-                case MotionEvent.ACTION_UP:case MotionEvent.ACTION_CANCEL:case MotionEvent.ACTION_POINTER_DOWN:release();break;
+                case MotionEvent.ACTION_DOWN: startVoice(); break;
+                case MotionEvent.ACTION_UP: case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_POINTER_DOWN:
+                    release();break;
             }
             return true;
         });
-        floating=false;
-        bottom.addView(talk,dp(118),dp(56));
-        var b=new FrameLayout.LayoutParams(MATCH,WRAP,Gravity.BOTTOM);
-        b.setMargins(dp(14),0,dp(14),dp(24));root.addView(bottom,b);
+        floating=wide();
+        root.addView(talk,new FrameLayout.LayoutParams(dp(184),dp(56),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         x=y=.5;z=1;chrome=true;
         operate=button(tr("操控"),false,v->{
             if(!controlling && (link==null || !link.canClick())){
-                toast(tr("请在 Mac 主机「设置」允许已配对手机点击共享屏幕"));
+                toast(tr("请在 Mac 主机「设置」允许已配对手机操控鼠标"));
+                return;
+            }
+            if(!controlling && !link.canPoint()){
+                toast(tr("请更新 Mac 主机以使用虚拟鼠标"));
                 return;
             }
             release();
             setControl(!controlling);
             bars(!controlling);
         });
-        var o=new FrameLayout.LayoutParams(WRAP,dp(44),Gravity.BOTTOM|Gravity.START);
-        o.setMargins(dp(16),0,0,dp(104));
+        var o=new FrameLayout.LayoutParams(WRAP,dp(46),Gravity.BOTTOM|Gravity.END);
         root.addView(operate,o);
         gestures();
         layoutVideo();
+        bars(!floating,false);
     }
 
     final class Listener implements Link.UI {
@@ -651,29 +709,33 @@ public final class MainActivity extends Activity {
         public void audioError(int id){post(()->{
             if(heldPress!=id)return;
             release();
-            toast(tr("送音已中断，请检查麦克风权限和连接后重新按住"));
+            toast(tr("语音已暂停，请检查连接和麦克风权限。"));
         });}
         public void status(String mode,int fps,int level,boolean active) {
             post(()->{
+                boolean changed=!mode.equals(audio);
                 audio=mode;
                 if(!live)return;
                 boolean enabled=!mode.equals("off");
-                if(controlling && (link==null || !link.canClick()))setControl(false);
+                if(controlling && (link==null || !link.canPoint()))setControl(false);
                 boolean hasMenu=link!=null && link.canControl();
-                status.setText(hasMenu ? (active?tr("送音中 ▾"):"Skydive ▾") :
-                        "●  "+(active?tr("正在送音"):mode.equals("meter")?tr("仅测音"):enabled?tr("已连接"):tr("仅观看")));
+                status.setText(hasMenu ? "Skydive" : mode.equals("meter")?tr("仅测音"):enabled?tr("已连接"):tr("仅观看"));
                 status.setEnabled(hasMenu);
+                if(hasMenu!=showMenu){showMenu=hasMenu;PlayerChrome.button(status,"menu",hasMenu);}
                 modeText.setText(active?tr("电平  ")+(level*100/32768)+"%":width+" × "+height);
-                details.setText(String.format(Locale.ROOT,"%d fps   ·   %.1f×",fps,z));
-                talk.setEnabled(enabled);talk.setAlpha(enabled?1:.5f);
-                talk.setVisibility(floating && !enabled ? View.GONE:View.VISIBLE);
-                talk.setText(!enabled?tr("仅观看"):heldPress!=0?tr("松开停止"):mode.equals("meter")?tr("按住测音"):tr("按住说话"));
+                details.setText(String.format(Locale.ROOT,"%d fps  ·  %.1f×",fps,z));
+                if(changed || enabled!=talk.isEnabled()){
+                    if(!enabled || mode.equals("meter")){release();liveMic=false;}
+                    updateVoiceMode();
+                    styleTalk();
+                }
             });
         }
     }
-    // Keep the secure video surface mounted, with no gestures, mic or controls
+    // Keep the video surface mounted, with no gestures, mic or controls
     // until an explicit reconnect has decoded its own first frame.
     void showOffline(String reason){
+        removePointer();
         ++screenId;
         cancelRetry();
         live=connecting=controlling=false;
@@ -683,7 +745,7 @@ public final class MainActivity extends Activity {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if(offline==null){
             root.setOnTouchListener(null);
-            for(View v:new View[]{top,bottom,operate,talk})root.removeView(v);
+            for(View v:new View[]{top,bottom,operate,talk,voiceMode,topShade,bottomShade})root.removeView(v);
             offline=new FrameLayout(this);
             offline.setBackgroundColor(0x85000000);
             offline.setClickable(true);
@@ -712,38 +774,65 @@ public final class MainActivity extends Activity {
         if(link!=null){link.fail(reason);link=null;}
         showHome(reason);
     }
+    void startVoice(){
+        cancelPointer();
+        if(heldPress!=0 || !live || !foreground || !hasWindowFocus() || link==null || !link.hasFrame()
+                || audio.equals("off") || (liveMic && audio.equals("meter")))return;
+        if(liveMic && controlling)setControl(false);
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},60);
+            return; // A permission grant never starts the microphone.
+        }
+        heldPress=link.down();
+        if(heldPress==0){toast(tr("连接还没就绪，请稍后再按住说话"));return;}
+        ui.removeCallbacks(hide);
+        styleTalk();
+        if(floating)bars(false);
+    }
     void release() {
-        if (link!=null) link.release();
-        if(heldPress!=0){heldPress=0;styleTalk();if(!floating)bars(true);}
+        if(link!=null)link.release();
+        if(heldPress!=0){heldPress=0;styleTalk();if(!floating && live)bars(true);}
+    }
+    void switchVoiceMode(){
+        if(!live || link==null)return;
+        release();
+        if(controlling)setControl(false);
+        if(audio.equals("meter") || audio.equals("off")){
+            toast(tr("切换到实时语音前，请在 Mac 选「手机麦克风」并启动主机。"));
+            return;
+        }
+        liveMic=!liveMic;
+        updateVoiceMode();styleTalk();bars(true);
+        toast(liveMic?tr("已切换到实时语音。轻点底部按钮开麦，再点一次关闭。"):tr("按住说话，松开静音。"));
+    }
+    void tool(TextView view,String label,String kind,boolean selected,boolean iconOnly){
+        view.setText(iconOnly?"":label);
+        view.setContentDescription(label);
+        view.setTooltipText(label);
+        PlayerChrome.button(view,kind,selected);
+    }
+    void updateVoiceMode(){
+        String label=liveMic?tr("实时语音"):tr("按键语音");
+        tool(voiceMode,label,"mode",liveMic,compactControls);
+        voiceMode.setContentDescription(tr("切换按键语音和实时语音")+" · "+label);
     }
     void styleTalk(){
-        boolean pressed=heldPress!=0;
-        GradientDrawable pill=bg(pressed?0xffffa186:floating?0x750b1419:MINT,floating?24:14);
-        if(floating && !pressed)pill.setStroke(dp(1),0x66ffffff);
-        talk.setBackground(pill);
-        talk.setTextColor(floating && !pressed ? WHITE:DARK);
-        talk.setTextSize(floating || Language.english() ? 14:16);
-        talk.setCompoundDrawablesWithIntrinsicBounds(floating && !pressed ? R.drawable.voice:0,0,0,0);
-        talk.setCompoundDrawablePadding(dp(6));
-        talk.setText(!talk.isEnabled()?tr("仅观看"):pressed?tr("松开停止"):audio.equals("meter")?tr("按住测音"):tr("按住说话"));
+        boolean sending=heldPress!=0,enabled=!audio.equals("off");
+        talk.setEnabled(enabled);
+        talk.setVisibility(enabled ? View.VISIBLE:View.GONE);
+        talk.setText(liveMic ? (sending?tr("正在送音 · 点按关闭"):tr("点击开麦")) :
+            sending?tr("松开停止"):audio.equals("meter")?tr("按住测音"):tr("按住说话"));
+        PlayerChrome.voice(talk,liveMic,sending,floating);
     }
-    void placeTalk(){
-        boolean landscape=wide();
-        if(landscape==floating)return;
-        release();
-        ((ViewGroup)talk.getParent()).removeView(talk);
-        floating=landscape;
-        if(floating)root.addView(talk,new FrameLayout.LayoutParams(dp(Language.english()?148:132),dp(48),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
-        else bottom.addView(talk,dp(118),dp(56));
-        talk.setVisibility(floating && audio.equals("off") ? View.GONE:View.VISIBLE);
-        styleTalk();
-        bars(!landscape,false);
+    void styleControl(){
+        tool(operate,controlling?tr("退出操控"):tr("操控"),"pointer",controlling,compactControls);
     }
     void setControl(boolean enabled){
+        cancelPointer();
         controlling=enabled;
-        operate.setText(enabled?tr("退出操控"):tr("操控"));
-        operate.setTextColor(enabled?DARK:WHITE);
-        operate.setBackground(bg(enabled?MINT:0xbb17232a,18));
+        if(pointer!=null)pointer.setVisibility(enabled?View.VISIBLE:View.GONE);
+        if(enabled)toast(tr("滑动移动指针，轻点单击，长按拖拽。双指缩放或平移。"));
+        styleControl();
         operate.setVisibility(chrome || controlling ? View.VISIBLE:View.GONE);
     }
     void bars(boolean visible){bars(visible,true);}
@@ -751,7 +840,7 @@ public final class MainActivity extends Activity {
         chrome=visible;
         operate.setVisibility(visible || controlling ? View.VISIBLE:View.GONE);
         ui.removeCallbacks(hide);
-        for(View bar:new View[]{top,bottom}){
+        for(View bar:new View[]{top,bottom,voiceMode,topShade,bottomShade}){
             bar.animate().cancel();
             if(!animate){
                 bar.setAlpha(visible?1:0);
@@ -774,38 +863,59 @@ public final class MainActivity extends Activity {
         double s=Math.min(root.getWidth()/(double)width,root.getHeight()/(double)height);
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams((int)(width*s),(int)(height*s),Gravity.CENTER);
         surface.setLayoutParams(p);
-        placeTalk();
-        rotate.setText(wide()?tr("竖屏"):tr("横屏"));
-        int inset=dp(wide()?42:14);
+        boolean rotated=floating!=wide();
+        floating=wide();
+        if(rotated)release();
+        WindowInsets insets=root.getRootWindowInsets();
+        int safeBottom=0,safeTop=0,side=dp(floating?24:14);
+        if(insets!=null && Build.VERSION.SDK_INT>=30){
+            Insets safe=insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+            safeBottom=safe.bottom; safeTop=safe.top; side=Math.max(side,Math.max(safe.left,safe.right)+dp(8));
+        }else if(insets!=null){
+            safeBottom=insets.getStableInsetBottom();
+            safeTop=insets.getStableInsetTop();
+        }
+        int edge=Math.max(dp(16),safeBottom+dp(8));
+        int room=root.getWidth()-2*side;
+        int pillWidth=Math.min(room,dp(floating?164:184));
+        int pillHeight=dp(floating?48:56);
+        int wing=(room-pillWidth)/2-dp(10);
+        boolean sameRow=floating && wing>=dp(174);
+        int toolsY=sameRow?edge:edge+pillHeight+dp(12);
+        compactControls=(sameRow?wing:room/2)<dp(256);
+        var t=(FrameLayout.LayoutParams)top.getLayoutParams();
+        t.setMargins(side,Math.max(dp(12),safeTop+dp(6)),side,0);
+        top.setLayoutParams(t);
+        topShade.getLayoutParams().height=t.topMargin+dp(92);
+        bottomShade.getLayoutParams().height=toolsY+dp(104);
+        PlayerChrome.button(status,"menu",showMenu);
+        boolean shortTop=room<dp(500);
+        tool(autoRotate,tr("自动"),"auto",false,shortTop);
+        tool(rotate,floating?tr("竖屏"):tr("横屏"),"rotate",false,shortTop);
+        tool(leave,tr("断开"),"disconnect",false,shortTop);
+        tool(fit,tr("全景"),"fit",false,compactControls);
+        styleControl();updateVoiceMode();styleTalk();
+        var pill=(FrameLayout.LayoutParams)talk.getLayoutParams();
+        pill.width=pillWidth; pill.height=pillHeight; pill.bottomMargin=edge;
+        talk.setLayoutParams(pill);
+        var mode=(FrameLayout.LayoutParams)voiceMode.getLayoutParams();
+        mode.width=compactControls?dp(46):dp(126);
+        mode.setMarginEnd(side);mode.bottomMargin=toolsY;
+        voiceMode.setLayoutParams(mode);
+        var control=(FrameLayout.LayoutParams)operate.getLayoutParams();
+        control.width=compactControls?dp(46):dp(120);
+        control.setMarginEnd(side+mode.width+dp(8));control.bottomMargin=toolsY;
+        operate.setLayoutParams(control);
         var panel=(FrameLayout.LayoutParams)bottom.getLayoutParams();
-        panel.width=MATCH;
-        panel.bottomMargin=dp(24);
-        if(floating){
-            WindowInsets insets=root.getRootWindowInsets();
-            int safe=insets==null ? 0 : Build.VERSION.SDK_INT>=30 ?
-                insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()).bottom :
-                insets.getStableInsetBottom();
-            var pill=(FrameLayout.LayoutParams)talk.getLayoutParams();
-            pill.bottomMargin=Math.max(dp(16),safe+dp(8));
-            talk.setLayoutParams(pill);
-            int available=(root.getWidth()-pill.width)/2-inset-dp(12);
-            if(available>=dp(200)){
-                panel.width=Math.min(dp(250),available);
-                panel.bottomMargin=pill.bottomMargin;
-            }else panel.bottomMargin=pill.bottomMargin+pill.height+dp(10);
-        }
-        FrameLayout.LayoutParams o=(FrameLayout.LayoutParams)operate.getLayoutParams();
-        o.leftMargin=inset;
-        o.bottomMargin=panel.bottomMargin+dp(80);
-        operate.setLayoutParams(o);
-        for(View bar:new View[]{top,bottom}){
-            FrameLayout.LayoutParams q=(FrameLayout.LayoutParams)bar.getLayoutParams();
-            q.leftMargin=q.rightMargin=inset;bar.setLayoutParams(q);
-        }
+        panel.width=Math.min(dp(compactControls?176:216),sameRow?wing:room-mode.width-control.width-dp(20));
+        panel.setMarginStart(side);
+        panel.bottomMargin=toolsY;
+        bottom.setLayoutParams(panel);
+        if(rotated)bars(!floating,false);
     }
     @Override public void onConfigurationChanged(android.content.res.Configuration c){
         super.onConfigurationChanged(c);
-        if(live) {release();root.post(()->{if(live)layoutVideo();});}
+        if(live) {cancelPointer();release();root.post(()->{if(live)layoutVideo();});}
     }
     void setView(double cx,double cy,double scale) {
         if(link==null)return;
@@ -831,15 +941,12 @@ public final class MainActivity extends Activity {
         var g=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
             public boolean onDown(MotionEvent e){return true;}
             public boolean onSingleTapConfirmed(MotionEvent e){
-                if(!live || generation!=screenId || heldPress!=0)return true;
-                double px=(e.getX()-surface.getLeft())/surface.getWidth();
-                double py=(e.getY()-surface.getTop())/surface.getHeight();
-                if(controlling && px>=0 && px<=1 && py>=0 && py<=1){
-                    if(link!=null)link.click(px,py);
-                } else bars(!chrome);
+                if(!live || generation!=screenId || (heldPress!=0 && !liveMic))return true;
+                if(!controlling)bars(!chrome);
                 return true;
             }
             public boolean onDoubleTap(MotionEvent e) {
+                if(controlling || !live || generation!=screenId)return true;
                 if(z>1.05)setView(.5,.5,1);
                 else setView(.5+(e.getX()-root.getWidth()/2.)/surface.getWidth(),
                      .5+(e.getY()-root.getHeight()/2.)/surface.getHeight(),2);
@@ -852,12 +959,14 @@ public final class MainActivity extends Activity {
         });
         root.setOnTouchListener((v,e)->{
             if(!live)return false;
-            zoom.onTouchEvent(e);g.onTouchEvent(e);return true;
+            if(controlling && pointer!=null)pointer.touch(e);
+            else {zoom.onTouchEvent(e);g.onTouchEvent(e);}
+            return true;
         });
     }
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
-        if(!focus)release();else if(live)immersive(true);
+        if(!focus){cancelPointer();release();}else if(live)immersive(true);
     }
     @Override protected void onPause(){
         foreground=false;release();
@@ -879,6 +988,6 @@ public final class MainActivity extends Activity {
         else if(connecting)showHome(tr("已暂停连接"));
         super.onStop();
     }
-    @Override protected void onDestroy(){endLogin();screenId++;disconnect(tr("已断开"));super.onDestroy();}
+    @Override protected void onDestroy(){removePointer();endLogin();screenId++;disconnect(tr("已断开"));super.onDestroy();}
     @Override public void onBackPressed(){if(offline!=null)leavePlayer(tr("已返回首页"));else if(live)requestDisconnect();else if(connecting)cancelConnect();else super.onBackPressed();}
 }

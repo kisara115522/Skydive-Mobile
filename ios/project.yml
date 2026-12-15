@@ -8,8 +8,8 @@ settings:
     PRODUCT_BUNDLE_IDENTIFIER: io.github.kisara115522.DiveRelay
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.4.3"
-    CURRENT_PROJECT_VERSION: 8
+    MARKETING_VERSION: "0.4.4"
+    CURRENT_PROJECT_VERSION: 9
     SUPPORTS_MACCATALYST: NO
     GENERATE_INFOPLIST_FILE: NO
 targets:
@@ -42,7 +42,7 @@ targets:
         UIUserInterfaceStyle: Dark
         UIStatusBarStyle: UIStatusBarStyleLightContent
         NSCameraUsageDescription: 扫描 Mac 显示的一次性配对二维码。
-        NSMicrophoneUsageDescription: 按住说话时，将声音传至已配对的 Mac。
+        NSMicrophoneUsageDescription: 按住说话或主动开启实时语音时，将声音传至已配对的 Mac。
         NSLocalNetworkUsageDescription: 连接同一网络上的 Mac，接收所选显示器的实时画面。
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

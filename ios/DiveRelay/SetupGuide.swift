@@ -1,8 +1,11 @@
 import SwiftUI
 
 struct GuideStep: Decodable {
+    struct Topic:Decodable {let title,body,open:String}
+    let help:[Topic]
     let title, body, image: String
     let ios: String?
+    let examples: [String]?
     let actions: [String]
 
     static func load() throws -> [GuideStep] {
@@ -11,7 +14,8 @@ struct GuideStep: Decodable {
         return try JSONDecoder().decode([GuideStep].self,from:Data(contentsOf:url))
     }
 
-    var picture: UIImage? {
+    var picture: UIImage? { screenshot(image) }
+    func screenshot(_ image:String) -> UIImage? {
         guard let url=Bundle.main.url(forResource:image,withExtension:"png",subdirectory:AppLanguage.english ? "guide/en":"guide") else {return nil}
         return UIImage(contentsOfFile:url.path)
     }
@@ -26,7 +30,7 @@ struct SetupGuide: View {
     private let links=[
         "tailscale":(tr("下载 Tailscale"),"https://tailscale.com/download"),
         "dns":(tr("打开 DNS 控制台"),"https://login.tailscale.com/admin/dns"),
-        "source":(tr("查看源码与安装步骤"),AppLanguage.english ? "https://github.com/kisara115522/Skydive-Mobile/blob/main/ENGLISH.md":"https://github.com/kisara115522/Skydive-Mobile"),
+        "source":(tr("查看源码与安装步骤"),AppLanguage.english ? "https://github.com/kisara115522/Skydive-Mobile":"https://github.com/kisara115522/Skydive-Mobile/blob/main/README.zh-CN.md"),
         "releases":(tr("下载最新安装包"),"https://github.com/kisara115522/Skydive-Mobile/releases")
     ]
     private var step: GuideStep { pages[index] }
@@ -60,9 +64,22 @@ struct SetupGuide: View {
                             Button(action=="scan" ? tr("扫码配对"):tr("从相册识别")) {pick(action)}
                         }
                     }.buttonStyle(.bordered).controlSize(.large)
+                    Text(tr("权限与常见问题")).font(.headline)
+                    ForEach(step.help,id:\.open) {topic in
+                        DisclosureGroup(topic.title) {
+                            Text(topic.body).font(.callout).lineSpacing(3)
+                                .fixedSize(horizontal:false,vertical:true).padding(.vertical,6)
+                        }.padding(12).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:12))
+                    }
                     if let picture=step.picture {
                         Image(uiImage:picture).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
                             .accessibilityLabel(tr("操作截图 · ")+step.title)
+                    }
+                    ForEach(step.examples ?? [],id:\.self) { key in
+                        if let shot=step.screenshot(key) {
+                            Text(key=="tailscale" ? "Tailscale":"Headscale").font(.headline)
+                            Image(uiImage:shot).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius:14))
+                        }
                     }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
             }.id(index)

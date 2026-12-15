@@ -121,6 +121,16 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private let operate = button(tr("操控"), "cursorarrow")
     private var controlling = false
     private var clickAllowed = false
+    private var pointerAllowed = false
+    private let hotspot = UIView(frame: CGRect(x: 0, y: 0, width: 23, height: 23))
+    private var cursor = CGPoint(x: 0.5, y: 0.5)
+    private var lastDragPoint = CGPoint.zero
+    private var dragHeartbeat: Timer?
+    private var lastPointerSent = 0.0
+    private var lastMotion = 0.0
+    private var lastFeedback = 0.0
+    private var holdGesture: UILongPressGestureRecognizer?
+    private var zoomGesture: UITapGestureRecognizer?
     private let rotate = button("", "rotate.right")
     private let fit = button(tr("全景"), "arrow.up.left.and.down.right")
     private let magnify = button("2×", "plus.magnifyingglass")
@@ -133,6 +143,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var mode = AudioMode.off
     private var micGranted = AVAudioApplication.shared.recordPermission == .granted
     private var held = false
+    private var liveMode = false
+    private var pendingLiveTap = false
+    private let voiceMode = button(tr("按键语音"), "hand.tap")
+    private var canGoLive: Bool { mode == .mobile || mode == .blackhole }
     private var press: UInt32 = 0
     private var turning = false
     private var wide = false
@@ -502,7 +516,20 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func buildPlayer() {
         surface.display.videoGravity = .resizeAspect
         stage.backgroundColor = .black
-        for v in [surface, head, tools, talk, meter, tip, operate, notice] as [UIView] { stage.addSubview(v) }
+        for v in [surface, hotspot, head, tools, talk, meter, tip, operate, voiceMode, notice] as [UIView] { stage.addSubview(v) }
+        hotspot.isHidden = true
+        hotspot.isUserInteractionEnabled = false
+        hotspot.layer.cornerRadius = 11.5
+        hotspot.layer.borderColor = mint.cgColor
+        hotspot.layer.borderWidth = 2
+        hotspot.layer.shadowColor = UIColor.black.cgColor
+        hotspot.layer.shadowRadius = 2
+        hotspot.layer.shadowOffset = .zero
+        hotspot.layer.shadowOpacity = 0.95
+        let dot = UIView(frame: CGRect(x: 9, y: 9, width: 5, height: 5))
+        dot.backgroundColor = mint
+        dot.layer.cornerRadius = 2.5
+        hotspot.addSubview(dot)
         buildOffline()
         notice.isHidden = true
         notice.accessibilityIdentifier = "skydive.result"
@@ -550,17 +577,37 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             showControls()
         }, for: .touchUpInside)
         fit.addAction(UIAction { [weak self] _ in self?.update(.full); self?.showControls() }, for: .touchUpInside)
-        talk.addTarget(self, action: #selector(pressDown), for: .touchDown)
-        talk.addTarget(self, action: #selector(stopSpeaking), for: [.touchUpInside,.touchUpOutside,.touchCancel,.touchDragExit])
+        talk.accessibilityIdentifier = "voice.microphone"
+        talk.addTarget(self, action: #selector(talkDown), for: .touchDown)
+        talk.addTarget(self, action: #selector(talkUp), for: .touchUpInside)
+        talk.addTarget(self, action: #selector(talkCancelled), for: [.touchUpOutside,.touchCancel,.touchDragExit])
         talk.isExclusiveTouch = true
+        voiceMode.accessibilityIdentifier = "voice.mode"
+        voiceMode.accessibilityHint = tr("切换按键语音和实时语音")
+        voiceMode.isHidden = true
+        voiceMode.addAction(UIAction { [weak self] _ in
+            guard let self, self.framesReceived, !self.inactive, self.canGoLive else { return }
+            self.stopSpeaking()
+            self.liveMode.toggle()
+            self.updateTalk()
+            self.showControls()
+            self.showNotice(self.liveMode ? tr("实时语音 · 轻点底部按钮开麦，再点一次关闭") : tr("按键语音 · 按住说话，松开静音"), color: mint)
+        }, for: .touchUpInside)
         operate.addAction(UIAction { [weak self] _ in
             guard let self, self.framesReceived, !self.held else { return }
             guard self.controlling || self.clickAllowed else {
-                self.showNotice(tr("请在 Mac 主机「设置」允许已配对手机点击共享屏幕"), color: coral)
+                self.showNotice(tr("请在 Mac 主机「设置」允许已配对手机操控鼠标"), color: coral)
+                return
+            }
+            guard self.controlling || self.pointerAllowed else {
+                self.showNotice(tr("请更新 Mac 主机以使用虚拟鼠标。"), color: coral)
                 return
             }
             self.setControl(!self.controlling)
-            if self.controlling { self.hideControls() } else { self.showControls() }
+            if self.controlling {
+                self.hideControls()
+                self.showNotice(tr("单指移动指针，轻点单击，长按拖动。双指平移或缩放。"), color: mint)
+            } else { self.showControls() }
         }, for: .touchUpInside)
         meter.progressTintColor = mint
         meter.trackTintColor = panel
@@ -652,10 +699,21 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         let one = UITapGestureRecognizer(target: self, action: #selector(toggle(_:)))
         let twice = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
         twice.numberOfTapsRequired = 2
+        twice.isEnabled = !controlling
+        zoomGesture = twice
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(dragPointer))
+        hold.minimumPressDuration = 0.40
+        hold.allowableMovement = 8
+        hold.isEnabled = controlling
+        holdGesture = hold
         one.require(toFail: twice)
+        one.require(toFail: hold)
         let drag = UIPanGestureRecognizer(target: self, action: #selector(pan))
         drag.maximumNumberOfTouches = 1
-        for g in [one, twice, drag, UIPinchGestureRecognizer(target: self, action: #selector(pinch))] {
+        let two = UIPanGestureRecognizer(target: self, action: #selector(pan))
+        two.minimumNumberOfTouches = 2
+        two.maximumNumberOfTouches = 2
+        for g in [one, twice, drag, two, hold, UIPinchGestureRecognizer(target: self, action: #selector(pinch))] {
             surface.addGestureRecognizer(g)
         }
     }
@@ -707,12 +765,15 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             talk.frame = CGRect(x: edge, y: bottom-94, width: w-2*edge, height: 58)
         }
         operate.frame = CGRect(x: edge, y: tools.frame.minY-52, width: 116, height: 44)
+        voiceMode.frame = CGRect(x: w-edge-134, y: operate.frame.minY, width: 134, height: 44)
+        if controlling { positionHotspot() }
         tip.frame = CGRect(x: edge, y: bottom-30, width: w-2*edge, height: 32)
         meter.frame = CGRect(x: talk.frame.minX + 14, y: talk.frame.minY - 6, width: talk.frame.width - 28, height: 3)
         tip.isHidden = wide || hiddenHUD
         meter.isHidden = !held
         if orientationChanged && framesReceived {
-            if held { stopSpeaking() }
+            endDrag()
+            stopSpeaking()
             if wide { hideControls() } else { showControls() }
             updateTalk()
         }
@@ -894,7 +955,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         connection.interrupted = { [weak self, weak connection] in
             guard let self, self.relay === connection else { return }
             self.stopSpeaking()
-            self.tip.text = tr("语音连接不稳定，请重新按住发送。")
+            self.showNotice(tr("语音已暂停，请检查连接后重新开麦。"), color: coral)
         }
         connection.ended = { [weak self, weak connection] reason in
             guard let self, let connection, self.relay === connection else { return }
@@ -946,16 +1007,21 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func render(_ f: Feedback) {
+        lastFeedback = ProcessInfo.processInfo.systemUptime
         clickAllowed = f.clicks
-        if controlling && !clickAllowed { setControl(false) }
+        pointerAllowed = f.pointer
+        if controlling && !pointerAllowed { setControl(false) }
         let first = !framesReceived && f.frames > 0
         framesReceived = f.frames > 0
         if framesReceived {
             if f.frames > 30 { retries = 0 }
             size = CGSize(width: f.size.0, height: f.size.1)
+            if controlling { positionHotspot() }
             fps.text = "\(f.size.0)×\(f.size.1)  \(f.fps) fps"
         }
         if mode != f.mode || first {
+            stopSpeaking()
+            liveMode = false
             mode = f.mode
             updateTalk()
             if first {
@@ -975,9 +1041,20 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         talk.isHidden = !visible || (!wide && hiddenHUD)
         skydive.isEnabled = !skydive.isHidden && !held && !awaitingMac
         talk.isEnabled = visible
-        talk.configuration?.title = !micGranted ? tr("启用麦克风") :
-            (held ? (mode == .meter ? tr("测音中") : tr("正在说话")) : (mode == .meter ? tr("按住测音") : tr("按住说话")))
+        voiceMode.isHidden = !framesReceived || hiddenHUD || !canGoLive
+        voiceMode.configuration?.title = liveMode ? tr("实时语音") : tr("按键语音")
+        voiceMode.configuration?.image = UIImage(systemName: liveMode ? "waveform" : "hand.tap")
+        voiceMode.configuration?.baseForegroundColor = liveMode ? mint : .white
         var style = talk.configuration!
+        style.image = UIImage(systemName: liveMode && held ? "stop.fill" : "mic.fill")
+        if !micGranted {
+            style.title = tr("启用麦克风")
+        } else if liveMode {
+            style.title = held ? tr("关闭麦克风") : tr("打开麦克风")
+        } else {
+            style.title = held ? (mode == .meter ? tr("测音中") : tr("正在说话")) :
+                (mode == .meter ? tr("按住测音") : tr("按住说话"))
+        }
         style.baseBackgroundColor = held ? coral : (wide ? UIColor(white: 0.06, alpha: 0.48) : mint)
         style.baseForegroundColor = wide && !held ? .white : .black
         style.cornerStyle = wide ? .capsule : .large
@@ -986,15 +1063,34 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         talk.configuration = style
         tip.text = mode == .meter ? tr("只显示音量，不会送入 Skydive") :
             (mode == .off ? tr("双击放大，拖动查看局部") : tr("松手停止送音，Skydive 仍可能监听"))
+        if liveMode { tip.text = held ? tr("麦克风已开启 · 再点一次关闭") : tr("实时语音 · 轻点底部按钮开麦，再点一次关闭") }
         if saveFailed { tip.text = tr("钥匙串不可用，本次连接不会保存。") }
         meter.isHidden = !held
     }
 
-    @objc private func pressDown() {
-        guard let relay, mode != .off, framesReceived, !held else { return }
+    @objc private func talkDown() {
+        pendingLiveTap = liveMode
+        if !liveMode { startSpeaking() }
+    }
+
+    @objc private func talkUp() {
+        guard liveMode else { stopSpeaking(); return }
+        guard pendingLiveTap else { return }
+        pendingLiveTap = false
+        if held { stopSpeaking() } else { startSpeaking() }
+    }
+
+    @objc private func talkCancelled() {
+        pendingLiveTap = false
+        if !liveMode { stopSpeaking() }
+    }
+
+    private func startSpeaking() {
+        guard let relay, mode != .off, framesReceived, !inactive, !held else { return }
+        if controlling { setControl(false) }
         guard micGranted else {
             if AVAudioApplication.shared.recordPermission == .denied {
-                permissionHelp(tr("打开「麦克风」，回到画面后重新按住说话。"))
+                permissionHelp(tr("允许麦克风访问，返回后再操作底部语音按钮。"))
                 return
             }
             AVAudioApplication.requestRecordPermission { [weak self] allowed in
@@ -1002,12 +1098,12 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                     guard let self else { return }
                     self.micGranted = allowed
                     self.updateTalk()
-                    if !allowed { self.permissionHelp(tr("打开「麦克风」，回到画面后重新按住说话。")) }
+                    if !allowed { self.permissionHelp(tr("允许麦克风访问，返回后再操作底部语音按钮。")) }
                 }
             }
             return
         }
-        if wide && !hiddenHUD { hideControls() }
+        if wide { hideControls() }
         held = true
         press &+= 1
         hideWork?.cancel()
@@ -1016,17 +1112,18 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         do { try audio.start(id: press, relay: relay) }
         catch {
             stopSpeaking()
-            tip.text = tr("无法打开麦克风，请检查权限或音频设备。")
+            showNotice(tr("无法打开麦克风，请检查权限或音频设备。"), color: coral)
         }
     }
 
-    @objc private func stopSpeaking() {
+    private func stopSpeaking() {
+        pendingLiveTap = false
         guard held else { return }
         held = false
         relay?.release()
         audio.stop()
         updateTalk()
-        if !wide { showControls() }
+        if !wide || liveMode { showControls() }
     }
 
     func suspend() {
@@ -1085,6 +1182,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             retry(reason)
             return
         }
+        setControl(false)
         stopSpeaking()
         closeDesktop()
         relay?.close()
@@ -1095,7 +1193,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         cropWork?.cancel()
         noticeWork?.cancel()
         clickAllowed = false
-        setControl(false)
+        pointerAllowed = false
+        liveMode = false
         awaitingMac = false
         skydive.menu = nil
         skydive.isHidden = true
@@ -1103,7 +1202,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         mode = .off
         crop = .full
         magnify.configuration?.title = "2×"
-        for item in [head, tools, tip, talk, operate, notice, meter] as [UIView] { item.isHidden = true }
+        for item in [head, tools, tip, talk, operate, voiceMode, notice, meter] as [UIView] { item.isHidden = true }
         if frozen == nil {
             frozen = surface
         } else {
@@ -1133,6 +1232,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         info.text = reason
         guard relay != nil || frozen != nil else { return }
         removeFrozen()
+        setControl(false)
         stopSpeaking()
         let connection = relay
         relay = nil
@@ -1143,7 +1243,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         firstFrameTimeout = nil
         stage.isHidden = true
         clickAllowed = false
-        setControl(false)
+        pointerAllowed = false
+        liveMode = false
         noticeWork?.cancel()
         notice.isHidden = true
         skydive.isHidden = true
@@ -1188,9 +1289,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func hideControls() {
-        guard !held, framesReceived else { return }
+        guard framesReceived, !held || (wide && liveMode) else { return }
         hideWork?.cancel()
         hiddenHUD = true
+        voiceMode.isHidden = true
         operate.isHidden = !controlling
         if wide {
             talk.layer.removeAllAnimations()
@@ -1211,6 +1313,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func showControls() {
         guard relay != nil else { return }
         hiddenHUD = false
+        voiceMode.isHidden = !canGoLive || !framesReceived
         operate.isHidden = false
         head.isHidden = false
         tools.isHidden = false
@@ -1222,7 +1325,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             items.forEach { $0.alpha = 1 }
         }
         hideWork?.cancel()
-        if wide && !held {
+        if wide && (!held || liveMode) {
             let item = DispatchWorkItem { [weak self] in self?.hideControls() }
             hideWork = item
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.7, execute: item)
@@ -1231,19 +1334,94 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func setControl(_ enabled: Bool) {
+        endDrag()
         controlling = enabled
+        holdGesture?.isEnabled = enabled
+        zoomGesture?.isEnabled = !enabled
+        hotspot.isHidden = !enabled
+        if enabled {
+            cursor = CGPoint(x: 0.5, y: 0.5)
+            positionHotspot()
+        }
         operate.configuration?.title = enabled ? tr("退出操控") : tr("操控")
         operate.configuration?.baseBackgroundColor = enabled ? mint : panel
         operate.configuration?.baseForegroundColor = enabled ? .black : .white
         operate.isHidden = hiddenHUD && !enabled
     }
 
-    @objc private func toggle(_ tap: UITapGestureRecognizer) {
-        guard framesReceived, !inactive, !held else { return }
-        let p = tap.location(in: surface)
+    private var canPoint: Bool {
+        controlling && pointerAllowed && framesReceived && !inactive && !held && !picture.isEmpty &&
+            ProcessInfo.processInfo.systemUptime - lastFeedback < 0.30
+    }
+
+    private func positionHotspot() {
         let r = picture
-        if controlling && clickAllowed && r.contains(p) {
-            relay?.click(x: (p.x-r.minX)/r.width, y: (p.y-r.minY)/r.height)
+        hotspot.center = CGPoint(x: r.minX + cursor.x * r.width, y: r.minY + cursor.y * r.height)
+    }
+
+    private func moveCursor(dx: CGFloat, dy: CGFloat, final: Bool = false) {
+        guard canPoint else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let elapsed = max(8, (now - lastMotion) * 1000)
+        lastMotion = now
+        // Match the Android pad: fine control at low speed, wide strokes at high speed.
+        let gain = 0.65 + min(1.85, hypot(dx, dy) * 1.3 / elapsed)
+        cursor.x = min(1, max(0, cursor.x + dx * gain / picture.width))
+        cursor.y = min(1, max(0, cursor.y + dy * gain / picture.height))
+        positionHotspot()
+        guard final || now - lastPointerSent >= 1.0 / 60 else { return }
+        lastPointerSent = now
+        relay?.pointer(dragHeartbeat == nil ? .move : .drag, at: cursor)
+    }
+
+    @objc private func keepDragging(_ timer: Timer) {
+        guard timer === dragHeartbeat else { timer.invalidate(); return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard canPoint, now - lastPointerSent < 0.35 else { endDrag(); return }
+        guard now - lastPointerSent >= 0.05 else { return }
+        lastPointerSent = now
+        relay?.pointer(.drag, at: cursor)
+    }
+
+    private func endDrag(commit: Bool = false) {
+        guard let timer = dragHeartbeat else { return }
+        timer.invalidate()
+        dragHeartbeat = nil
+        hotspot.transform = .identity
+        hotspot.layer.borderColor = mint.cgColor
+        relay?.pointer(commit && canPoint ? .up : .cancel, at: cursor)
+    }
+
+    @objc private func dragPointer(_ gesture: UILongPressGestureRecognizer) {
+        guard canPoint, gesture.numberOfTouches <= 1 else { endDrag(); return }
+        let current = gesture.location(in: surface)
+        switch gesture.state {
+        case .began:
+            lastDragPoint = current
+            lastPointerSent = ProcessInfo.processInfo.systemUptime
+            lastMotion = lastPointerSent
+            relay?.pointer(.down, at: cursor)
+            hotspot.layer.borderColor = coral.cgColor
+            hotspot.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            let timer = Timer(timeInterval: 0.14, target: self, selector: #selector(keepDragging), userInfo: nil, repeats: true)
+            dragHeartbeat = timer
+            RunLoop.main.add(timer, forMode: .common)
+        case .changed:
+            guard dragHeartbeat != nil else { return }
+            moveCursor(dx: current.x - lastDragPoint.x, dy: current.y - lastDragPoint.y)
+            lastDragPoint = current
+        case .ended:
+            endDrag(commit: true)
+        default:
+            endDrag()
+        }
+    }
+
+    @objc private func toggle(_ tap: UITapGestureRecognizer) {
+        guard framesReceived, !inactive, !held || (liveMode && wide) else { return }
+        if canPoint && picture.contains(tap.location(in: surface)) {
+            relay?.pointer(.click, at: cursor)
         } else if hiddenHUD { showControls() } else { hideControls() }
     }
 
@@ -1259,24 +1437,43 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
 
     @objc private func doubleTap(_ tap: UITapGestureRecognizer) {
         let p = tap.location(in: surface)
-        guard picture.contains(p) else { return }
+        guard !controlling, !inactive, framesReceived, picture.contains(p) else { return }
         update(crop.zoom > 1 ? .full : focus(p, start: crop, zoom: 2))
     }
 
     @objc private func pinch(_ gesture: UIPinchGestureRecognizer) {
-        if gesture.state == .began { startCrop = crop }
+        guard framesReceived, !inactive, gesture.numberOfTouches == 2, !picture.isEmpty else { return }
+        if gesture.state == .began { endDrag(); startCrop = crop }
         update(focus(gesture.location(in: surface), start: startCrop, zoom: startCrop.zoom * gesture.scale))
     }
 
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
-        if gesture.state == .began { startCrop = crop }
-        guard startCrop.zoom > 1 else { return }
+        guard framesReceived, !inactive, !picture.isEmpty,
+              gesture.state != .cancelled, gesture.state != .failed else { return }
         let d = gesture.translation(in: surface)
+        if controlling && gesture.maximumNumberOfTouches == 1 {
+            gesture.setTranslation(.zero, in: surface)
+            guard canPoint && dragHeartbeat == nil else { return }
+            if gesture.state == .began { lastMotion = 0 }
+            moveCursor(dx: d.x, dy: d.y, final: gesture.state == .ended)
+            return
+        }
+        if gesture.state == .began { endDrag(); startCrop = crop }
+        guard startCrop.zoom > 1 else { return }
         update(Crop(x: startCrop.x - d.x / picture.width / startCrop.zoom,
                     y: startCrop.y - d.y / picture.height / startCrop.zoom, zoom: startCrop.zoom))
     }
 
     private func update(_ next: Crop) {
+        endDrag()
+        // Preserve the same desktop target while changing the visible crop.
+        if controlling {
+            let x = crop.x + (cursor.x - 0.5) / crop.zoom
+            let y = crop.y + (cursor.y - 0.5) / crop.zoom
+            cursor.x = max(0, min(1, (x - next.x) * next.zoom + 0.5))
+            cursor.y = max(0, min(1, (y - next.y) * next.zoom + 0.5))
+            positionHotspot()
+        }
         crop = next
         magnify.configuration?.title = crop.zoom < 2 ? "2×" : "4×"
         cropWork?.cancel()

@@ -15,6 +15,7 @@ import urllib.parse
 
 from aiohttp import web
 from pairing import Devices, Auth, HOME
+from private_network import NetworkIssue, direct_address, same_user, serve_domain, tailnet_ip
 import mac_session
 import qrcode
 
@@ -29,6 +30,11 @@ class Session:
         self.skydive = None
         self.click = None
         self.last_click_beacon = 0
+        self.pointer = None
+        self.drag_point = None
+        self.drag_until = 0.
+        self.last_motion = 0.
+        self.last_pointer_beacon = 0
         self.lock_check = None
         self.lock_notice = None
         self.tailnet_ip = None
@@ -38,7 +44,60 @@ class Session:
         self.last_pong_beacon = 0
         self.timed_out = False
 
+    def cancel_drag(self):
+        # Release at the last accepted position, never at unverified coordinates.
+        point, self.drag_point = self.drag_point, None
+        if point is not None and self.pointer:
+            self.pointer("cancel", *point)
+
+    def expire_drag(self, now):
+        if self.drag_point is not None and now >= self.drag_until:
+            self.cancel_drag()
+
+    def handle_pointer(self, message, beacon):
+        now = time.monotonic()
+        self.expire_drag(now)
+        legacy = message["type"] == "click"
+        action = "click" if legacy else message.get("action")
+        if action == "cancel":
+            self.cancel_drag()
+            return
+        if action not in ("move", "click", "down", "drag", "up"):
+            return
+        x, y = message.get("x"), message.get("y")
+        if (not (self.click if legacy else self.pointer) or not self.video.frames or not self.acked
+                or self.voice.id or now - self.last_crop < .30
+                or not self.voice.fresh(beacon) or beacon < self.last_pointer_beacon
+                or not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y))):
+            if action == "up":
+                self.cancel_drag()
+            return
+        if (self.drag_point is not None) != (action in ("drag", "up")):
+            return
+        # Movement may share the latest heartbeat, but a replay cannot press twice.
+        if action in ("click", "down"):
+            if beacon <= self.last_click_beacon:
+                return
+            self.last_click_beacon = beacon
+        if action in ("move", "drag"):
+            if now - self.last_motion < .01:
+                return
+            self.last_motion = now
+        self.last_pointer_beacon = beacon
+        cx, cy, zoom = self.video.rect
+        point = (cx + (x - .5)/zoom, cy + (y - .5)/zoom)
+        if action in ("down", "drag"):
+            self.drag_point = point
+            self.drag_until = now + .55
+        elif action == "up":
+            self.drag_point = None
+        if legacy:
+            self.click(*point)
+        else:
+            self.pointer(action, *point)
+
     def end(self):
+        self.cancel_drag()
         self.voice.mute()
         self.finished.set()
 
@@ -46,6 +105,7 @@ class Session:
         if not isinstance(raw,str) or len(raw)>256 or self.finished.is_set():
             return
         if self.lock_check and self.lock_check():
+            self.cancel_drag()
             return
         try:
             m = json.loads(raw)
@@ -64,6 +124,8 @@ class Session:
             self.voice.keep(press,beacon)
         elif kind == "down":
             accepted = self.voice.begin(press,beacon)
+            if accepted:
+                self.cancel_drag()
             self.send(type="gate",press=self.voice.id if accepted else 0,denied=0 if accepted else press)
         elif kind == "up" and press == self.voice.id:
             self.voice.mute()
@@ -78,16 +140,10 @@ class Session:
                 return
             self.last_action, self.last_action_beacon = now, beacon
             self.skydive(self,action)
-        elif kind == "click" and self.click and self.video.frames and self.acked:
-            x, y = m.get("x"), m.get("y")
-            if (not self.voice.fresh(beacon) or beacon <= self.last_click_beacon
-                    or self.voice.id or time.monotonic()-self.last_crop < .30
-                    or not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y))):
-                return
-            self.last_click_beacon = beacon
-            cx, cy, zoom = self.video.rect
-            self.click(cx + (x - .5)/zoom, cy + (y - .5)/zoom)
+        elif kind in ("click", "pointer"):
+            self.handle_pointer(m, beacon)
         elif kind == "view" and time.monotonic()-self.last_crop >= .08:
+            self.cancel_drag()
             self.video.crop(m.get("x"),m.get("y"),m.get("zoom"))
             self.last_crop = time.monotonic()
             self.send(type="view",rect=self.video.rect)
@@ -103,10 +159,12 @@ class Session:
                 if now-self.pong >= VIEW_TIMEOUT:
                     self.timed_out = True
                     break
+                self.expire_drag(now)
                 b = self.voice.tick()
                 self.send(type="tick",beacon=b,mode=("blackhole" if self.voice.mode=="mobile" else self.voice.mode),press=self.voice.id,
                           peak=self.voice.peak,count=self.voice.packets,
-                          skydive=bool(self.skydive), mic=self.voice.mode, clicks=bool(self.click))
+                          skydive=bool(self.skydive), mic=self.voice.mode, clicks=bool(self.click),
+                          pointer=bool(self.pointer))
                 self.voice.peak = 0
                 await asyncio.sleep(.12)
         except Exception as exc:
@@ -242,6 +300,7 @@ class Host:
         self.problem = None
         self.action_handler = None
         self.click_handler = None
+        self.pointer_handler = None
         self.done=asyncio.Event()
         self.check_lock(force=True)
 
@@ -259,8 +318,24 @@ class Host:
         return self.locked
 
     def app(self):
+        direct_user = getattr(self.args, "direct_user", None)
+        lookups = asyncio.Semaphore(4)
+
         @web.middleware
         async def owner(request,handler):
+            if direct_user is not None:
+                # A direct socket has no Serve proxy to authenticate the peer.
+                # Ask the local Tailscale daemon about the TCP source instead.
+                source = request.transport.get_extra_info("peername") if request.transport else None
+                if not source or not tailnet_ip(source[0]) or lookups.locked():
+                    raise web.HTTPForbidden()
+                async with lookups:
+                    try:
+                        identity = await tailscale("whois", "--json", source[0])
+                    except NetworkIssue:
+                        raise web.HTTPForbidden() from None
+                    if not same_user(identity, source[0], direct_user):
+                        raise web.HTTPForbidden()
             expected = getattr(self.args,"owner",None)
             if expected and request.headers.get("Tailscale-User-Login") != expected:
                 raise web.HTTPForbidden()
@@ -283,15 +358,22 @@ class Host:
             return ws
         try:
             seq=0
-            layout=mac_session.display_layout(self.args.display)
+            previous_layout = None
             while not ws.closed and not self.done.is_set():
                 if not self.auth.devices.known(pub) or (self.device and self.device!=pub):
                     break
                 seq+=1
                 status=dict(type="desktop",sequence=seq,tailnetIPv4=self.tailnet_ip,
                             locked=self.check_lock(force=True))
-                if seq==1 and layout:
-                    status["displays"]=layout
+                if seq % 3 == 1:
+                    physical = []
+                    layout = mac_session.display_layout(self.args.display, backing=physical)
+                    if (layout, physical) != previous_layout:
+                        if layout or previous_layout is not None:
+                            status["displays"] = layout
+                            if physical:
+                                status["pixelDisplays"] = physical
+                        previous_layout = (layout, physical)
                 await asyncio.wait_for(ws.send_json(status),2)
                 msg=await ws.receive(timeout=4)
                 if msg.type != web.WSMsgType.TEXT or msg.data != f"ack:{seq}":
@@ -339,6 +421,7 @@ class Host:
             session.tailnet_ip=self.tailnet_ip
             session.skydive=self.action_handler
             session.click=self.click_handler
+            session.pointer=self.pointer_handler
             self.session=session
             await ws.send_json(dict(type="ready"))
             print("设备验证通过，已开始串流。",flush=True)
@@ -382,11 +465,32 @@ def tailscale_cli():
 
 
 async def tailscale(*args):
-    p = await asyncio.create_subprocess_exec(tailscale_cli(),*args,stdout=asyncio.subprocess.PIPE)
-    out,_ = await p.communicate()
-    if p.returncode:
-        raise RuntimeError("Tailscale 未连接")
-    return json.loads(out)
+    try:
+        p = await asyncio.create_subprocess_exec(tailscale_cli(), *args,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise NetworkIssue("install", "没有找到 Tailscale。请安装并打开 Mac 版 Tailscale，确认命令行工具已安装。") from None
+    except OSError:
+        raise NetworkIssue("connect", "无法运行 Tailscale。请在 Mac 上打开 Tailscale 并检查命令行工具。") from None
+    try:
+        try:
+            out, _ = await asyncio.wait_for(p.communicate(), timeout=4)
+        finally:
+            if p.returncode is None:
+                try:
+                    p.kill()
+                except ProcessLookupError:
+                    pass
+                await p.wait()
+        if not p.returncode:
+            result = json.loads(out)
+            if isinstance(result, dict):
+                return result
+    except (TimeoutError, ValueError):
+        pass
+    if args[0] == "serve":
+        raise NetworkIssue("serve", "无法检查 Tailscale Serve。请更新 Mac 版 Tailscale，并确认网络允许使用 Serve。")
+    raise NetworkIssue("connect", "未能读取 Tailscale 状态。请打开 Mac 版 Tailscale，确认已登录并连接后重试。")
 
 
 async def start_proxy(port, localport):
@@ -438,20 +542,26 @@ async def run(options, controller=None):
     address = "127.0.0.1"
     proxy = None
     port = options.port
+    options.direct_user = None
+    direct = getattr(options, "headscale", None)
+    if options.tailnet or direct is not None:
+        state = await tailscale("status", "--json")
     if options.tailnet:
-        state = await tailscale("status","--json")
-        domains = state.get("CertDomains")
-        # Bind the separate desktop connection to this verified HTTPS peer.
-        options.tailnet_ip=next((ip for ip in state.get("Self",{}).get("TailscaleIPs",[])
-                                 if ip.startswith("100.") and ":" not in ip),None)
-        if not domains or state["BackendState"] != "Running":
-            raise RuntimeError("请先连接 Tailscale 并启用 HTTPS。")
+        domain = serve_domain(state)
+        options.tailnet_ip = next((ip for ip in (state.get("Self") or {}).get("TailscaleIPs", [])
+                                   if tailnet_ip(ip)), None)
         if port_occupied(await tailscale("serve","status","--json"), port):
-            raise RuntimeError(f"Tailscale 的 {port} 端口正在使用。请确认没有重复启动主机。")
-        options.owner = state["User"][str(state["Self"]["UserID"])]["LoginName"]
+            raise NetworkIssue("port", f"Tailscale 的 {port} 端口正在使用。请确认没有重复启动主机。")
+        uid = (state.get("Self") or {}).get("UserID")
+        options.owner = ((state.get("User") or {}).get(str(uid)) or {}).get("LoginName")
         if not options.owner:
-            raise RuntimeError("无法验证 Tailscale 设备所有者")
-        origin = f"https://{domains[0]}:{port}"
+            raise NetworkIssue("account", "无法验证 Tailscale 设备所有者")
+        origin = f"https://{domain}:{port}"
+    elif direct is not None:
+        from lan import local_ipv4, server_identity
+        address, options.direct_user = direct_address(state, direct, local_ipv4())
+        ctx, pin = server_identity(address, options.state_dir, direct=True)
+        origin = f"https://{address}:{port}"
     elif options.lan:
         from lan import select_address, server_identity
         address = select_address(options.lan)
@@ -475,13 +585,21 @@ async def run(options, controller=None):
         loop.add_signal_handler(signum,host.done.set)
     try:
         site = web.TCPSite(runner,address,0 if options.tailnet else port,ssl_context=ctx)
-        await site.start()
+        try:
+            await site.start()
+        except OSError as exc:
+            if direct is None:
+                raise
+            import errno
+            if exc.errno == errno.EADDRINUSE:
+                raise NetworkIssue("port", "直连端口已被占用。请检查这台 Mac 上是否已运行其他主机。") from exc
+            raise NetworkIssue("address", "无法绑定本机的私网地址。请检查 Tailscale 连接和填写的 IPv4 地址。") from exc
         if options.tailnet:
             localport = runner.addresses[0][1]
             proxy = await start_proxy(port, localport)
             await asyncio.sleep(1)
             if proxy.returncode is not None:
-                raise RuntimeError("临时 Tailscale HTTPS 服务启动失败")
+                raise NetworkIssue("serve", "未能启动 Tailscale Serve。请检查 HTTPS 设置和网络管理员的 Serve 授权。")
         if controller:
             await controller(host, pin, proxy)
             return
@@ -530,6 +648,8 @@ def parse():
     p.add_argument("--standby",action="store_true",help="禁用新设备注册，仅接受已配对手机")
     group=p.add_mutually_exclusive_group()
     group.add_argument("--tailnet",action="store_true")
+    group.add_argument("--headscale", "--direct", nargs="?", const="", metavar="IP",
+                       help="直连本机 Tailscale IPv4，默认自动识别")
     group.add_argument("--usb",action="store_true",help="仅监听本机回环地址，适合 ADB USB 调试")
     group.add_argument("--hostname")
     group.add_argument("--lan",nargs="?",const="auto",metavar="IP",
@@ -538,7 +658,7 @@ def parse():
     p.add_argument("--cert")
     p.add_argument("--key")
     args=p.parse_args()
-    if not (args.usb or args.hostname or args.lan or args.pair_file):
+    if not (args.usb or args.hostname or args.lan or args.pair_file or args.headscale is not None):
         args.tailnet=True
     if args.hostname and not (args.cert and args.key):
         p.error("请提供 --cert 和 --key")

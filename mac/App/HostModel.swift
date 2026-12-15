@@ -22,16 +22,35 @@ final class HostModel: ObservableObject {
     @Published var currentScreen = "main" {didSet { defaults.set(currentScreen,forKey:"screen") }}
     @Published var width=1920 {didSet { defaults.set(width,forKey:"width") }}
     @Published var mode="meter" {didSet { defaults.set(mode,forKey:"mode") }}
-    @Published var network="tailnet" {didSet { defaults.set(network,forKey:"network") }}
+    @Published var network="tailnet" {
+        didSet {
+            defaults.set(network,forKey:"network")
+            if oldValue != network {clearNetworkIssue()}
+        }
+    }
+    @Published var directIP="" {
+        didSet {
+            defaults.set(directIP,forKey:"headscaleIP")
+            if oldValue != directIP && networkAction=="address" {clearNetworkIssue()}
+        }
+    }
+    @Published var boundAddress=""
+    @Published var networkAction=""
+    var hasNetworkIssue:Bool {!networkAction.isEmpty && !error.isEmpty}
+    func clearNetworkIssue() {
+        if !networkAction.isEmpty {networkAction="";error=""}
+    }
     @Published var launchSky=false {didSet { defaults.set(launchSky,forKey:"launchSky") }}
     @Published var switchMic=false {didSet { defaults.set(switchMic,forKey:"switchMic") }}
     @Published var allowActions=true {didSet { defaults.set(allowActions,forKey:"allowActions") }}
     @Published var allowClicks=false {
         didSet {
+            if !allowClicks {pointer.cancel()}
             defaults.set(allowClicks,forKey:"allowClicks")
             if online { send(allowClicks ? "clicks-on":"clicks-off") }
         }
     }
+    private let pointer=DesktopPointer { $0.post(tap:.cghidEventTap) }
     private var sharedDisplay:CGDirectDisplayID = 0
     @Published var screens = [String:String]()
     private let defaults=UserDefaults.standard
@@ -70,7 +89,8 @@ final class HostModel: ObservableObject {
         if let value=d.string(forKey:"screen"){currentScreen=value}
         if d.integer(forKey:"width")>0 {width=d.integer(forKey:"width")}
         if let value=d.string(forKey:"mode"){mode=value}
-        if let value=d.string(forKey:"network"){network=value}
+        if let value=d.string(forKey:"network"), ["tailnet","headscale","lan"].contains(value) {network=value}
+        directIP=d.string(forKey:"headscaleIP") ?? ""
         launchSky=d.bool(forKey:"launchSky")
         switchMic=d.bool(forKey:"switchMic")
         allowClicks=d.bool(forKey:"allowClicks")
@@ -111,6 +131,10 @@ final class HostModel: ObservableObject {
         }
     }
 
+    func openFirewallSettings() {
+        openSettings("com.apple.Network-Settings.extension?Firewall",path:tr("网络 → 防火墙 → 选项"))
+    }
+
     func openSharingSettings() {
         openSettings("com.apple.Sharing-Settings.extension",path:tr("通用 → 共享"))
     }
@@ -141,7 +165,7 @@ final class HostModel: ObservableObject {
     func suspend(locked lock:Bool?=nil, sleep:Bool?=nil) {
         if let lock {
             locked=lock
-            if lock {pairLink="";speaking=false;streaming=false}
+            if lock {pointer.cancel();pairLink="";speaking=false;streaming=false}
             send(lock ? "screen-lock":"screen-unlock")
         }
         if let sleep {asleep=sleep}
@@ -186,16 +210,18 @@ final class HostModel: ObservableObject {
     func start() {
         guard !started else {return}
         refresh()
-        error="";note=""
+        error="";note="";networkAction="";boundAddress=""
         guard !asleep else {error=tr("请先唤醒这台 Mac。");return}
         guard readyForScreen else {error=tr("请先允许屏幕录制，并按系统提示重新打开应用。");return}
         guard mode != "mobile" || hasMic else {error=tr("未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。");return}
         guard currentScreen=="main" || screens[currentScreen] != nil else {error=tr("所选显示器已断开，请重新选择。");return}
         let process=Process()
         process.executableURL=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RelayHost.app/Contents/MacOS/RelayHost")
-        let bitrate=width>=2560 ? 20 : width==1280 ? 6 : 12
+        let bitrate=width>=3024 ? 32 : width>=2560 ? 22 : width==1280 ? 6 : 12
         sharedDisplay=UInt32(currentScreen) ?? CGMainDisplayID()
-        process.arguments=["--"+network,"--display",String(sharedDisplay),"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
+        let address=directIP.trimmingCharacters(in:.whitespacesAndNewlines)
+        let connection=network=="headscale" && !address.isEmpty ? "--headscale="+address : "--"+network
+        process.arguments=[connection,"--display",String(sharedDisplay),"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
         let env=ProcessInfo.processInfo.environment
         process.environment=["HOME":NSHomeDirectory(),"LANG":"en_US.UTF-8","TMPDIR":NSTemporaryDirectory(),
             "PATH":"/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:/Applications/Tailscale.app/Contents/MacOS",
@@ -231,8 +257,12 @@ final class HostModel: ObservableObject {
         Task {
             try? await Task.sleep(nanoseconds:15_000_000_000)
             guard id==startingID && phase == .starting else{return}
-            self.error=network=="tailnet" ? tr("主机启动超时。请检查 Tailscale 和 HTTPS 设置。") :
-                tr("主机启动超时。请检查本地网络权限和 8443 端口。")
+            if network=="lan" {
+                self.error=tr("主机启动超时。请检查本地网络权限和 8443 端口。")
+            } else {
+                self.error="Tailscale 响应超时。请确认 Mac 上的 Tailscale 已连接后重试。"
+                self.networkAction="connect"
+            }
             stop()
         }
     }
@@ -243,6 +273,7 @@ final class HostModel: ObservableObject {
               let event=m["event"] as? String else{return}
         switch event {
         case "ready":
+            boundAddress=URL(string:m["endpoint"] as? String ?? "")?.host ?? ""
             phase = .waiting
             if allowClicks { send("clicks-on") }
             defaults.set(true,forKey:"resume")
@@ -254,10 +285,12 @@ final class HostModel: ObservableObject {
             locked=m["locked"] as? Bool ?? true
             if locked {pairLink=""}
             if wasLocked && !locked && mode=="mobile" && switchMic {changeInput()}
+            let previousDevice=active
             active=m["active"] as? String ?? ""
             devices=m["devices"] as? [String] ?? []
             speaking=m["speaking"] as? Bool ?? false
             streaming=m["streaming"] as? Bool ?? false
+            if locked || active != previousDevice || active.isEmpty || speaking || !streaming {pointer.cancel()}
             if let problem=m["error"] as? String,!problem.isEmpty {error=tr(problem)}
             else if streaming && error.hasPrefix(tr("手机连接超时")) {error=""}
             phase=active.isEmpty ? .waiting : .connected
@@ -268,15 +301,21 @@ final class HostModel: ObservableObject {
             pairLink=m["link"] as? String ?? ""
             expires=Date().addingTimeInterval(300)
         case "expired": pairLink=""
-        case "failure": error=tr(m["error"] as? String ?? "启动失败。")
-        case "click":
-            guard allowClicks, online, streaming, !active.isEmpty, !locked, !asleep,
-                  m["device"] as? String == active,
+        case "failure":
+            error=m["error"] as? String ?? "启动失败。"
+            networkAction=m["action"] as? String ?? ""
+        case "pointer":
+            guard !active.isEmpty, m["device"] as? String == active,
+                  let name=m["action"] as? String, let action=DesktopPointer.Action(rawValue:name) else {return}
+            guard action != .cancel, allowClicks, online, streaming, !speaking, !locked, !asleep,
                   let sent=m["timestamp"] as? Double,
                   (0...0.35).contains(Date().timeIntervalSince1970-sent),
-                  let x=m["x"] as? Double, let y=m["y"] as? Double else {return}
-            if !DesktopClick.send(on:sharedDisplay,x:x,y:y) {
-                error=tr("无法点击桌面，请检查显示器和辅助功能授权。")
+                  let x=m["x"] as? Double, let y=m["y"] as? Double else {
+                pointer.cancel()
+                return
+            }
+            if !pointer.send(action,on:sharedDisplay,x:x,y:y) {
+                error=tr("无法操控桌面，请检查显示器和辅助功能授权。")
             }
         case "skydive":
             guard let action=m["action"] as? String,let request=m["request"] as? String else{return}
@@ -323,6 +362,7 @@ final class HostModel: ObservableObject {
     }
 
     func send(_ command:String) {
+        if command=="revoke-all" || command=="revoke "+active {pointer.cancel()}
         guard let handle else{return}
         do {try handle.write(contentsOf: Data((command+"\n").utf8))}
         catch {self.error=tr("主机已断开。")}
@@ -332,6 +372,7 @@ final class HostModel: ObservableObject {
         send("cancel")
     }
     func stop(explicit:Bool=true,restoreAudio:Bool=false) {
+        pointer.cancel()
         if explicit {defaults.set(false,forKey:"resume");wasRunning=false}
         guard let child,phase != .stopping else {return}
         restoreAfterStop=explicit && restoreAudio && !locked && !asleep
@@ -348,6 +389,7 @@ final class HostModel: ObservableObject {
     }
     private func ended(_ id:UUID) {
         guard startingID==id else{return}
+        pointer.cancel()
         if phase != .stopping && error.isEmpty { error=tr("主机已退出，请检查连接或重新启动。") }
         try? handle?.close()
         child=nil; handle=nil

@@ -47,12 +47,38 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private int fps;
     private final Pairing pairing;
     private boolean challenged,ready;
-    private volatile boolean control,clicks;
+    private volatile boolean control,clicks,pointerEnabled;
     boolean hasFrame(){return first==0 && !closed;}
     boolean canClick(){return clicks && hasFrame();}
-    void click(double x,double y){
-        if(!canClick() || talk.id()!=0 || now()-last>300 || !(x>=0 && x<=1 && y>=0 && y<=1))return;
-        socket.send("{\"type\":\"click\",\"x\":"+x+",\"y\":"+y+",\"beacon\":"+beacon+"}");
+    boolean canPoint(){return canClick() && pointerEnabled;}
+    private boolean dragging;
+    private double dragX,dragY;
+    private long viewChanged=-1000;
+
+    private void cancelDrag(){
+        if(!dragging)return;
+        dragging=false;
+        sendPointer("cancel",dragX,dragY);
+    }
+    private boolean sendPointer(String action,double x,double y){
+        return socket.send("{\"type\":\"pointer\",\"action\":\""+action+"\",\"x\":"+x+",\"y\":"+y+",\"beacon\":"+beacon+"}");
+    }
+    synchronized boolean pointer(String action,double x,double y){
+        boolean cancel="cancel".equals(action);
+        if(cancel || !canPoint() || talk.id()!=0 || now()-last>300 || now()-viewChanged<330
+                || !(x>=0 && x<=1 && y>=0 && y<=1) || socket.queueSize()>4096){
+            cancelDrag();
+            return false;
+        }
+        // A refused or interrupted press cannot be revived by a delayed drag.
+        if(("drag".equals(action) || "up".equals(action))!=dragging)return false;
+        if(!sendPointer(action,x,y)){
+            cancelDrag();
+            return false;
+        }
+        dragging="down".equals(action) || "drag".equals(action);
+        dragX=x;dragY=y;
+        return true;
     }
     private volatile long busyUntil=0;
     boolean canControl() { return control && first==0 && !closed; }
@@ -77,6 +103,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             synchronized(this) {
                 long time=now();
                 gap=time-last;
+                if(gap>300)cancelDrag();
                 if(talk.expired(time,last)) interruptTalk(talk.id());
             }
             if (gap>(beacon==0?12000:5000)) fail(tr("连接超时，请确认 Mac 在线"));
@@ -124,6 +151,8 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                         beacon=j.getInt("beacon");
                         control=j.optBoolean("skydive",false);
                         clicks=j.optBoolean("clicks",false);
+                        pointerEnabled=j.optBoolean("pointer",false);
+                        if(!clicks || !pointerEnabled)cancelDrag();
                         ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+talk.id()+"}");
                     }
                     if (last-fpsTime>=1000) {
@@ -158,7 +187,11 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         android.util.Log.i("SkydiveMobile","transport: "+error.getClass().getSimpleName()
             +" cause="+(error.getCause()==null?"none":error.getCause().getClass().getSimpleName()));
         boolean forbidden=response!=null && (response.code()==403 || response.code()==401);
-        fail(forbidden?tr("配对码已使用或设备不匹配"):issue,forbidden || error instanceof javax.net.ssl.SSLException);
+        if (pairing.headscale() && !(error instanceof javax.net.ssl.SSLException)) {
+            issue=forbidden ? tr("请确认两端已用同一用户连入同一 Tailscale 或 Headscale 私网。")
+                : tr("请在手机上连接 Tailscale，确认 Mac 主机已启动，私网内允许访问 TCP 8443。");
+        } else if (forbidden) issue=tr("配对码已使用或设备不匹配");
+        fail(issue,forbidden || error instanceof javax.net.ssl.SSLException);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
         if(code==4001 && ready) {locked(null,null,null);return;}
@@ -178,7 +211,9 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     @Override public void requestKey() {
         if (now()-lastKey>280) {lastKey=now();socket.send("{\"type\":\"key\"}");}
     }
-    void view(double x,double y,double zoom) {
+    synchronized void view(double x,double y,double zoom) {
+        cancelDrag();
+        viewChanged=now();
         if (!closed) socket.send("{\"type\":\"view\",\"x\":"+x+",\"y\":"+y+",\"zoom\":"+zoom+"}");
     }
     synchronized int down() {
@@ -242,6 +277,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         ui.finish(reason,rejected);
     }
     private void closeTransport() {
+        cancelDrag();
         closed=true;
         release();
         timer.shutdownNow();

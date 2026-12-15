@@ -31,6 +31,7 @@ final class RelayTests: XCTestCase {
         XCTAssertEqual(steps.count,9)
         for step in steps {
             XCTAssertNotNil(step.picture,step.image)
+            for key in step.examples ?? [] { XCTAssertNotNil(step.screenshot(key),key) }
             XCTAssertFalse(step.title.isEmpty || step.body.isEmpty)
             XCTAssertTrue(Set(step.actions).isSubset(of:["tailscale","dns","source","releases","settings","photo","scan"]))
         }
@@ -165,14 +166,15 @@ final class RelayTests: XCTestCase {
     func testLANPairingSyntax() throws {
         let digest = String(repeating: "06ad", count: 16)
         let fragment = token + "." + digest
-        for host in ["10.1.2.3", "192.168.11.8", "172.16.0.1", "172.31.255.2"] {
+        XCTAssertNil(Pairing("https://100.64.0.2:8443/#\(token)"))
+        for host in ["100.64.0.1", "100.127.255.254", "10.1.2.3", "192.168.11.8", "172.16.0.1", "172.31.255.2"] {
             let pair = try XCTUnwrap(Pairing("https://\(host):8443/#\(fragment)"))
             XCTAssertEqual(pair.pin?.sha256, digest)
             XCTAssertEqual(pair.secret, token)
             XCTAssertEqual(pair.request.url?.absoluteString, "wss://\(host):8443/stream")
             XCTAssertEqual(pair.request.value(forHTTPHeaderField: "Origin"), "https://\(host):8443")
         }
-        for invalid in ["127.0.0.1", "192.0.2.1", "172.15.1.1", "172.32.1.1", "169.254.1.2",
+        for invalid in ["100.63.255.255","100.128.0.0","100.065.0.1","127.0.0.1", "192.0.2.1", "172.15.1.1", "172.32.1.1", "169.254.1.2",
                         "10.01.2.3", "10.1.0.256", "10.1.1", "[::1]", "mac.example", "10.1.2.3."] {
             XCTAssertNil(Pairing("https://\(invalid):8443/#\(fragment)"), invalid)
         }

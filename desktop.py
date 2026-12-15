@@ -3,7 +3,6 @@ import asyncio
 import json
 import secrets
 import os
-import shutil
 import sys
 import time
 
@@ -46,6 +45,26 @@ class Actions:
             session.send(type="skydive",action=action,ok=ok,message=message[:120])
 
 
+def enable_pointer(host, enabled):
+    def pointer(action, x, y):
+        if not host.device:
+            return
+        # The native host must still lift a held button on lock or revocation.
+        if action != "cancel" and (host.check_lock(force=True)
+                                   or not host.auth.devices.known(host.device)):
+            return
+        emit("pointer", action=action, device=host.auth.devices.fingerprint(host.device),
+             x=x, y=y, timestamp=time.time())
+
+    if host.session:
+        host.session.cancel_drag()
+    host.pointer_handler = pointer if enabled else None
+    host.click_handler = (lambda x, y: pointer("click", x, y)) if enabled else None
+    if host.session:
+        host.session.pointer = host.pointer_handler
+        host.session.click = host.click_handler
+
+
 async def commands(host, pin, actions):
     # This private pipe closes automatically if the app crashes or quits.
     reader = asyncio.StreamReader(limit=1024)
@@ -64,13 +83,7 @@ async def commands(host, pin, actions):
             if command == "stop":
                 break
             if command in ("clicks-on", "clicks-off"):
-                def click(x, y):
-                    if host.device and not host.check_lock(force=True):
-                        emit("click", device=host.auth.devices.fingerprint(host.device),
-                             x=x, y=y, timestamp=time.time())
-                host.click_handler = click if command == "clicks-on" else None
-                if host.session:
-                    host.session.click = host.click_handler
+                enable_pointer(host, command == "clicks-on")
             elif command in ("screen-lock", "screen-unlock"):
                 host.lock_signal = command == "screen-lock"
                 host.check_lock(force=True)
@@ -82,8 +95,12 @@ async def commands(host, pin, actions):
             elif command == "cancel":
                 host.auth.token=""
             elif command.startswith("revoke "):
+                if host.device and host.auth.devices.fingerprint(host.device) == command[7:]:
+                    host.session.cancel_drag()
                 host.auth.devices.revoke(command[7:])
             elif command == "revoke-all":
+                if host.session:
+                    host.session.cancel_drag()
                 host.auth.devices.revoke_all()
                 host.auth.token=""
     finally:
@@ -135,8 +152,6 @@ def main():
     options=relay.parse()
     if sys.stdin.isatty() or sys.stdout.isatty():
         raise RuntimeError("Launch the menu app instead.")
-    if options.tailnet and not shutil.which("tailscale"):
-        raise RuntimeError("未找到 Tailscale。请安装并登录，或选择局域网。")
     asyncio.run(relay.run(options,supervise))
 
 
@@ -151,5 +166,5 @@ if __name__=="__main__":
             message=str(exc)
         if isinstance(exc, OSError):
             message="无法监听端口或访问配对数据。请检查是否已启动了另一个主机。"
-        emit("failure",error=message)
+        emit("failure",error=message,action=getattr(exc,"action",""))
         sys.exit(1)

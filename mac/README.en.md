@@ -10,11 +10,11 @@ Use the Mac menu bar to choose a display, manage paired phones and route Android
 
 Use an Apple silicon Mac running macOS 14 or later and a phone running Android 10 or later. **iOS is coming soon.**
 
-1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
+1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
 2. Keep **Skydive Mobile Mic** selected to use the phone as a microphone. Approve installation with an administrator account. You can open the app immediately, without restarting your Mac. For viewing or audio metering only, deselect the microphone under **Customize**.
 3. Open **Applications → Skydive Mobile**. In the first guide screen, click **Allow Screen Recording** on the left. Enable Skydive Mobile in **Privacy & Security → Screen & System Audio Recording**. If macOS prompts you, quit and reopen just the app, then click **Check Again**.
 4. Choose a network and display, then select **Meter** for phone audio. Click **Start Host**. When the host is ready, click **Add Phone** on the left.
-5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
+5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
 
 <p align="center">
   <img src="../assets/en/host.png" width="365" alt="Host tab with display and audio choices below Start Host">
@@ -33,13 +33,18 @@ Close the panel to leave the host running. The double chevron in the menu bar br
 2. Open the [DNS console](https://login.tailscale.com/admin/dns), enable **MagicDNS**, then enable [HTTPS Certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). Make sure the [Tailscale command-line tool](https://tailscale.com/docs/reference/tailscale-cli) is installed on the Mac.
 3. Start the host and pair using the new code. The host reads its current HTTPS hostname from Tailscale at startup. It uses private HTTPS port 8443. If the port is busy, check for a second host or an existing Tailscale Serve route on that port.
 
+**Direct IP** works with Tailscale or Headscale without MagicDNS or Serve. Use the same personal account on both devices. Leave the address blank for automatic detection or enter the Mac’s Tailscale IPv4 from its menu bar. Choose **Start Host → Add Phone** and scan the new code to pin the certificate. The phone must be able to reach the Mac on TCP 8443 within the private network. Unlock the Mac locally before connecting.
+
+If macOS asks whether **RelayHost.app** can accept incoming connections, choose **Allow**. RelayHost is the phone connection helper. To change a previous choice, go to **System Settings → Network → Firewall → Options** and allow incoming connections for RelayHost or Skydive Mobile. Keep the firewall on.
+
 **To switch displays or adjust quality**, end listening first and click **Stop Host**. Choose **Host → Display** or **Settings → Video width**, then start the host again.
 
 | Video width | Target rate | Best for |
 | --- | --- | --- |
 | 1280 | 6 Mbps | Cellular or uneven connections |
 | 1920 | 12 Mbps | Everyday viewing and clicks |
-| 2560 | 20 Mbps | Small text and detailed charts |
+| 2560 | 22 Mbps | Fine text and charts |
+| 3024 | 32 Mbps | Detailed desktop on a fast connection |
 
 ### When a stream stops
 
@@ -57,7 +62,7 @@ If the network drops while you watch, Android stops sending sound and pauses on 
 | Desktop viewing | In **Settings**, click **System Settings** beside screen recording and enable Skydive Mobile. |
 | Phone audio | Stop the host, select **Phone Mic**, start the host and click **Use Phone as Mac Input**. |
 | Voice commands | Turn on the third switch, **Allow paired phones to send Skydive shortcuts**. Grant [Accessibility access](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac) to Skydive Mobile. |
-| Desktop clicks | Grant Accessibility access and enable the fourth switch, **Allow clicks from paired phones**. On Android, tap **Control** to send single clicks and **Exit Control** to return to viewing. |
+| Virtual mouse | Grant Accessibility and enable **Allow mouse control from paired phones**. |
 | Automatic startup | Turn on the first switch, **Launch at login**, and start the host. Approve it in Login Items if prompted. |
 | Skydive at startup | Turn on the second switch, **Open Skydive when the host starts**. Start listening when you are ready. |
 | Automatic audio routing | With the host stopped, turn on the fifth switch to switch the Mac input automatically in Phone Mic mode. This also affects other apps that use the system input. |
@@ -68,7 +73,11 @@ Start with **Meter** and hold **Test Mic** on Android. After granting microphone
 
 The host detects Skydive Mobile Mic at startup. If you installed the component and the device is missing, go to step 4 of **Setup Guide** and click **Check Again**. End any calls or recordings, stop the host and choose **Refresh Audio Service** if needed. The refresh briefly interrupts Mac audio.
 
+**Virtual mouse.** Grant Accessibility on the Mac and enable **Allow mouse control from paired phones**. Tap **Control** and slide one finger to move the pointer. Tap anywhere to click at the pointer, or hold and slide to drag. Lift to release. Use two fingers to pan or zoom. Tap **Exit Control** to return to viewing.
+
 ### Talk to Skydive
+
+**Voice modes.** With Phone Mic selected, use the waveform button to switch modes. Hold the bottom button to speak and release to mute, or choose live voice and tap the mic to start. Tap again to mute. Switching modes, losing the connection or leaving the app stops audio. Each connection starts muted.
 
 Open [ChatGPT for Mac](https://chatgpt.com/download/), sign in and select [Skydive](https://learn.chatgpt.com/docs/features/skydive) beside your profile. Follow the prompts to grant ChatGPT screen recording, computer control and microphone access. Set both the Mac and Skydive inputs to **Skydive Mobile Mic**. Keep your usual speakers or headphones as output.
 
@@ -107,10 +116,10 @@ For a lost phone, revoke that device on the Mac. **Revoke All Pairings** require
 
 ## Build from source
 
-Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.3 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3) to match the release.
+Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.4 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.4) to match the release.
 
 ```sh
-git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 ```

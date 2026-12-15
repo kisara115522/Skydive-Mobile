@@ -71,6 +71,10 @@ struct SkydiveCommands {
     }
 }
 
+enum PointerAction: String {
+    case move, click, down, drag, up, cancel
+}
+
 struct Feedback {
     let mode: AudioMode
     let volume: Double
@@ -78,6 +82,7 @@ struct Feedback {
     let size: (Int, Int)
     let fps: Int
     let clicks: Bool
+    let pointer: Bool
 }
 
 final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
@@ -90,7 +95,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var skydiveAvailable: ((Bool) -> Void)?
     var skydiveResult: ((Bool, String) -> Void)?
     private var commands = SkydiveCommands()
-    private var clickAllowed = false
+    private var pointerAllowed = false
     private let worker = DispatchQueue(label: "DiveRelay.socket", qos: .userInteractive)
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
@@ -360,8 +365,10 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             reportFrames = video.frames
         }
         let peak = min(1, max(0, (object["peak"] as? Double ?? 0) / 25500))
-        clickAllowed = (object["clicks"] as? Bool) == true
-        let stats = Feedback(mode: mode, volume: peak, frames: video.frames, size: video.resolution, fps: fps, clicks: clickAllowed)
+        let clicks = (object["clicks"] as? Bool) == true
+        pointerAllowed = clicks && (object["pointer"] as? Bool) == true
+        let stats = Feedback(mode: mode, volume: peak, frames: video.frames, size: video.resolution, fps: fps,
+                             clicks: clicks, pointer: pointerAllowed)
         DispatchQueue.main.async { self.feedback?(stats) }
     }
 
@@ -386,13 +393,17 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         }
     }
 
-    func click(x: Double, y: Double) {
-        let tapped = now
+    func pointer(_ action: PointerAction, at position: CGPoint) {
+        let captured = now
         worker.async {
-            guard self.phase == .watching, self.clickAllowed, self.active == 0,
-                  self.video.frames > 0, self.now - self.lastTick < 0.30, self.now - tapped < 0.30,
-                  (0...1).contains(x), (0...1).contains(y) else { return }
-            self.control(["type":"click", "x":x, "y":y, "beacon":self.beacon])
+            guard self.socket?.state == .running, self.phase == .watching,
+                  (0...1).contains(position.x), (0...1).contains(position.y) else { return }
+            let fresh = self.now - self.lastTick < 0.30 && self.now - captured < 0.30
+            let enabled = self.pointerAllowed && self.active == 0 && self.video.frames > 0 && fresh
+            // A delayed drag end may release the button but must never move the pointer.
+            guard enabled || action == .cancel || action == .up else { return }
+            self.control(["type":"pointer", "action":(enabled ? action : .cancel).rawValue,
+                          "x":position.x, "y":position.y, "beacon":self.beacon])
         }
     }
 

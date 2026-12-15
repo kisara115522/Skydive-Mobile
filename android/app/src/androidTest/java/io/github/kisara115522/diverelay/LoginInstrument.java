@@ -14,8 +14,8 @@ public final class LoginInstrument extends Instrumentation {
     private final LinkedBlockingQueue<String> replies=new LinkedBlockingQueue<>();
     private LoginCanvas canvas;
     private MainActivity app;
-    private boolean player;
-    @Override public void onCreate(Bundle b){super.onCreate(b);player=b!=null && "true".equals(b.getString("player"));start();}
+    private boolean player,previews;
+    @Override public void onCreate(Bundle b){super.onCreate(b);previews=b!=null && "true".equals(b.getString("previews"));player=b!=null && "true".equals(b.getString("player"));start();}
     private void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     private void send(String raw){runOnMainSync(()->canvas.deliver(raw));}
     private void send(byte[] bytes){send("data:"+Base64.encodeToString(bytes,Base64.NO_WRAP));}
@@ -105,6 +105,12 @@ public final class LoginInstrument extends Instrumentation {
         check("8".equals(eval("document.querySelector('#display canvas').width")),"selected monitor width");
         eval("document.getElementById('screen').click();document.getElementById('screen').click()");
         check("16".equals(eval("document.querySelector('#display canvas').width")),"full desktop");
+        for(int width:new int[]{8,16}){
+            String refresh=read();
+            check(refresh.startsWith("data:"),"missing selected-monitor refresh");
+            byte[] request=Base64.decode(refresh.substring(5),Base64.NO_WRAP);
+            check(java.util.Arrays.equals(request,new byte[]{3,0,0,0,0,0,0,(byte)width,0,16}),"refresh bounds");
+        }
         check(replies.poll(1450,TimeUnit.MILLISECONDS)==null,"HD check before unlock");
         send("status:{\"locked\":false}");
         waitFor("resume");
@@ -149,6 +155,16 @@ public final class LoginInstrument extends Instrumentation {
         throw new AssertionError(message);
     }
     // Test-only loopback fixture, in a disposable emulator with no user pairing.
+    private boolean secure(){
+        return (app.getWindow().getAttributes().flags & android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0;
+    }
+    private void takePreview(String name)throws Exception{
+        if(!previews)return;
+        android.graphics.Bitmap bmp=getUiAutomation().takeScreenshot();
+        try(var output=app.openFileOutput(name+".png",0)){
+            bmp.compress(android.graphics.Bitmap.CompressFormat.PNG,100,output);
+        }finally{bmp.recycle();}
+    }
     private void verifyPlayer() throws Exception {
         check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"),"emulator only");
         if("http://127.0.0.1:18861".equals(Pairing.saved(app)))
@@ -168,6 +184,10 @@ public final class LoginInstrument extends Instrumentation {
                 }
             }
         }
+        runOnMainSync(()->app.capture.save(false,true,false));
+        CaptureSettings saved=new CaptureSettings(app);
+        check(saved.allowed(CaptureSettings.Page.DESKTOP) && !saved.allowed(CaptureSettings.Page.HOME)
+            && !saved.allowed(CaptureSettings.Page.LOGIN),"independent capture preferences");
         String code="/#"+"x".repeat(32);
         android.view.View landing=app.landing;
         runOnMainSync(()->app.connect("http://127.0.0.1:18862"+code));
@@ -175,6 +195,18 @@ public final class LoginInstrument extends Instrumentation {
         check(app.landing==landing && landing.isShown() && !app.live,"offline player flash");
         runOnMainSync(()->app.connect("http://127.0.0.1:18861"+code));
         awaitUi(()->app.live && app.talk.isEnabled(),"no decoded frame");
+        check(!secure(),"desktop capture permission");
+        awaitUi(()->app.talk.isShown() && app.talk.getWidth()>0,"voice button in portrait");
+        check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"portrait center");
+        runOnMainSync(()->{
+            app.switchVoiceMode();
+            check(!app.liveMic && app.heldPress==0,"meter cannot start live audio");
+            app.audio="blackhole";app.switchVoiceMode();
+            check(app.liveMic && app.heldPress==0,"select live mode muted");
+            app.switchVoiceMode();app.audio="meter";app.styleTalk();
+            check(!app.liveMic && app.heldPress==0,"switch back muted");
+        });
+        takePreview("portrait");
         runOnMainSync(()->app.rotate.performClick());
         awaitUi(()->app.floating && !app.chrome && app.talk.isShown() && !app.top.isShown()
             && !app.bottom.isShown() && app.talk.getWidth()>0,"landscape controls");
@@ -186,9 +218,14 @@ public final class LoginInstrument extends Instrumentation {
             || app.bottom.getBottom()<app.talk.getTop()),"toolbar covers talk");
         runOnMainSync(()->app.bars(false,false));
         awaitUi(()->app.talk.isShown() && !app.chrome,"talk hidden with HUD");
+        runOnMainSync(()->app.bars(true,false));
+        waitForIdleSync();
+        takePreview("wide");
         var original=app.surface;
         runOnMainSync(()->app.link.fail("网络超时"));
         awaitUi(()->app.offline!=null && app.reconnectButton.isShown(),"missing reconnect");
+        check(!app.liveMic && app.heldPress==0,"no mic left open");
+        check(!secure(),"pause keeps desktop preference");
         check(app.wide() && app.link==null && app.heldPress==0 && !app.controlling
             && app.surface==original && original.isShown() && !app.landing.isShown(),"player lost on interruption");
         runOnMainSync(()->app.reconnectButton.performClick());
@@ -198,12 +235,32 @@ public final class LoginInstrument extends Instrumentation {
         awaitUi(()->app.offline!=null && app.returnHome.isShown(),"second interruption");
         runOnMainSync(()->app.returnHome.performClick());
         awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"exit frozen player");
-        runOnMainSync(()->app.connect(null));
+        check(secure(),"protect paired home");
+        runOnMainSync(()->{app.capture.save(true,false,false);app.connect(null);});
         awaitUi(()->app.live,"resume from home");
+        check(secure(),"protect desktop independently");
         runOnMainSync(()->app.disconnect("test"));
         awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"portrait after disconnect");
+        check(!secure(),"allow paired home");
+        runOnMainSync(()->app.capture.save(false,false,false));
         runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
         check(Pairing.prefs(app).edit().commit(),"wait for test pairing cleanup");
+    }
+    private void verifyDirectPairing(){
+        String token="x".repeat(32);
+        String pin="a1".repeat(32);
+        for(String addr:new String[]{"100.64.0.1","100.127.255.254"}){
+            String link="https://"+addr+":8443/#"+token;
+            Pairing direct=new Pairing(app,link+"."+pin);
+            check(direct.headscale() && direct.pin.equals(pin),"direct pin");
+            check(RemoteLogin.host(direct.origin,true)==null,"direct login stays disabled");
+            try {new Pairing(app,link);throw new AssertionError("missing fingerprint");}
+            catch(IllegalArgumentException expected){}
+        }
+        for(String addr:new String[]{"100.63.255.255","100.128.0.1","100.064.0.2","203.0.113.10","127.0.0.1"}){
+            check(!LanIdentity.isPrivateHost(addr),"invalid pinned address");
+        }
+        check(!new Pairing(app,"https://192.168.0.2:8443/#"+token+"."+pin).headscale(),"LAN mode");
     }
     @Override public void onStart(){
         Bundle result=new Bundle();
@@ -211,9 +268,10 @@ public final class LoginInstrument extends Instrumentation {
             Intent start=new Intent(getTargetContext(),MainActivity.class);
             start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             app=(MainActivity)startActivitySync(start);
+            verifyDirectPairing();
             if(player){
                 verifyPlayer();
-                result.putString("player","PASS offline, first frame, landscape talk, freeze, manual retry, exit, portrait home");
+                result.putString("player","PASS capture preferences, direct pairing, centered voice, mode switch, freeze, reconnect, exit");
                 finish(Activity.RESULT_OK,result);
                 return;
             }

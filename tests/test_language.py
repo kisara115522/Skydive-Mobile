@@ -34,7 +34,15 @@ class LanguageTests(unittest.TestCase):
         for zh,en in zip(chinese,english):
             self.assertEqual(zh.keys(),en.keys())
             self.assertEqual(zh['actions'],en['actions'])
+            self.assertTrue(zh['help'])
+            self.assertEqual([a['open'] for a in zh['help']],[b['open'] for b in en['help']])
+            for a,b in zip(zh['help'],en['help']):
+                self.assertTrue(HAN.search(a['body']) and HAN.search(a['title']))
+                self.assertTrue(b['title'] and b['body'])
             self.assertEqual(zh['image'],en['image'])
+            self.assertEqual(zh.get('examples'),en.get('examples'))
+            for name in zh.get('examples',[]):
+                self.assertNotEqual((GUIDE/(name+'.png')).read_bytes(), (GUIDE/'en'/(name+'.png')).read_bytes())
             self.assertTrue(HAN.search(zh['title']))
             images = [folder/(en['image']+'.png') for folder in [GUIDE,GUIDE/'en']]
             self.assertNotEqual(images[0].read_bytes(),images[1].read_bytes())

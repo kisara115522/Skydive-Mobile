@@ -10,7 +10,7 @@
 
 点击面板顶部的地球图标可选择「简体中文」「English」或「跟随系统」。
 
-使用搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。可[从源码构建](#从源码构建)，或[下载 Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.3/Skydive-Mobile-0.4.3-Mac-arm64.pkg) 并[核对校验值](../RELEASE_NOTES.zh-CN.md#验证下载文件)。
+使用搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。可[从源码构建](#从源码构建)，或[下载 Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Mac-arm64.pkg) 并[核对校验值](../RELEASE_NOTES.zh-CN.md#验证下载文件)。
 
 主机启动时自动检测麦克风。若驱动已安装但尚未识别，请停止主机，在新手引导第 4 步选择「刷新音频服务」。确认后系统音频会短暂中断。
 
@@ -30,7 +30,11 @@
 
 **同一网络**适合在家使用。手机和 Mac 连到同一网络，在系统询问时允许本地网络访问。如果手机扫过旧码，网络地址变更后请重新配对。
 
-**外出 · Tailscale** 适合蜂窝网络、异地 Wi-Fi 和锁屏登录。先在两端[安装 Tailscale](https://tailscale.com/download)，用同一账号连接，打开 [DNS 控制台](https://login.tailscale.com/admin/dns) 启用 MagicDNS 和 HTTPS Certificates。Mac 端需要 [Tailscale 命令行工具](https://tailscale.com/docs/reference/tailscale-cli)。主机使用私网 HTTPS 端口 8443。提示端口占用时，检查菜单栏是否已经启动了另一份主机。
+**Tailscale 域名模式** 适合蜂窝网络、异地 Wi-Fi 和锁屏登录。先在两端[安装 Tailscale](https://tailscale.com/download)，用同一账号连接，打开 [DNS 控制台](https://login.tailscale.com/admin/dns) 启用 MagicDNS 和 HTTPS Certificates。Mac 端需要 [Tailscale 命令行工具](https://tailscale.com/docs/reference/tailscale-cli)。主机使用私网 HTTPS 端口 8443。提示端口占用时，检查菜单栏是否已经启动了另一份主机。
+
+**IP 直连**适用于官方 Tailscale 和自建 Headscale，无需开启 MagicDNS 或 Serve。两端使用同一用户连入同一个私网。在 Mac 选择「IP 直连」，留空自动识别，或手动填写 Mac 菜单栏 Tailscale 显示的本机 100.x IPv4。点击「启动主机 → 添加手机」，用手机重新扫码验证证书。确认私网内允许手机访问 Mac 的 TCP 8443 端口，连接前请在 Mac 上解锁。
+
+若 macOS 询问是否允许 **RelayHost.app** 接收传入连接，请点「允许」。这是 Skydive Mobile 接收手机连接的组件。误选「拒绝」后，进入「系统设置 → 网络 → 防火墙 → 选项」，为 RelayHost 或 Skydive Mobile 选择「允许传入连接」。保持防火墙开启。
 
 **切屏或调画质**时，先结束监听，点「停止主机」。在「主机 → 共享屏幕」选择显示器，在「设置 → 串流宽度」选择画质，再启动主机。
 
@@ -38,7 +42,8 @@
 | --- | --- | --- |
 | 1280 · 省流 | 6 Mbps | 手机流量、网络波动 |
 | 1920 · 标准 | 12 Mbps | 日常看桌面和操作 |
-| 2560 · 高清 | 20 Mbps | 查看小字和图表 |
+| 2560 · 高清 | 22 Mbps | 小字与图表 |
+| 3024 · 超清 | 32 Mbps | 网络良好时查看桌面细节 |
 
 如果手机显示「连接已断开」，屏幕会停在最后一帧。点「重新连接」恢复实时画面，或点「返回首页」。主动切到后台会停止串流。正常观看时回到前台，手机会尝试恢复连接。在断线页切到后台，再打开时会回到首页。Mac 锁屏或撤销授权后，手机会收起画面。
 
@@ -54,13 +59,17 @@
 | 共享桌面 | 「设置 → 屏幕录制 → 系统设置」，在隐私与安全性中打开 Skydive Mobile |
 | 接收手机语音 | 停止主机，选「手机麦克风」后启动，点「将 Mac 声音输入切换到手机」 |
 | 从手机开启或结束监听 | 允许已配对手机发送语音快捷键，点「辅助功能」旁的「系统设置」，为 Skydive Mobile 打开开关 |
-| 手机单击桌面 | 开启辅助功能和「允许已配对手机点击共享屏幕」，再在手机上点「操控」 |
+| 虚拟鼠标 | 开启辅助功能和「允许已配对手机操控鼠标」 |
 | 登录后自动待命 | 打开「登录时启动」并启动主机。如果系统提示需要批准，在「登录项」中允许 Skydive Mobile |
 | 主机启动时打开面板 | 打开「主机启动时打开 Skydive」，准备说话时再开始监听 |
 
 第一次使用语音，先在 Mac 登录 [ChatGPT](https://chatgpt.com/download/)，从头像旁打开 [Skydive](https://learn.chatgpt.com/docs/features/skydive)，按提示为它允许录屏、操作 Mac 和使用麦克风。确认 Mac 和 Skydive 的输入都选中 **Skydive Mobile Mic**，输出保留平时的扬声器或耳机。
 
+**虚拟鼠标。** 在 Mac 开启辅助功能和「允许已配对手机操控鼠标」。手机点「操控」，单指滑动移动指针，轻点在指针处单击，长按后滑动拖拽，松手放下。双指平移或缩放。点「退出操控」回到观看模式。
+
 ### 在手机上说话
+
+**语音模式。** 主机选择「手机麦克风」后，点手机上的波形按钮切换模式。按键语音按住说话、松开静音。实时语音点底部按钮开麦，再点一次关闭。切换语音模式、连接中断或切到后台都会停止送音。重新连接后需要手动开麦。
 
 1. 手机轻点画面，点「Skydive → 开始监听」。主机将发送一次 Option + 空格。
 2. 看到面板进入监听状态，按住手机底部按钮说话，松开停止送音。
@@ -101,10 +110,10 @@
 
 ## 从源码构建
 
-使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.3)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
+使用 [应用源码分支](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.4)、[Xcode](https://developer.apple.com/xcode/) 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。
 
 ```sh
-git clone --branch v0.4.3 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 ```

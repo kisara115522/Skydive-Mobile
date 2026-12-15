@@ -45,7 +45,8 @@ final class Decoder {
     private void configure(byte[] b) throws Exception {
         int pps = find(b,14), end = find(b,pps+5);
         if ((b[13]&31)!=7 || pps+5>=b.length || (b[pps+4]&31)!=8) throw new IllegalArgumentException();
-        MediaFormat fmt = MediaFormat.createVideoFormat("video/avc",1920,1080);
+        int[] size=AvcSize.from(b,14,pps);
+        MediaFormat fmt = MediaFormat.createVideoFormat("video/avc",size[0],size[1]);
         fmt.setByteBuffer("csd-0", ByteBuffer.wrap(b,9,pps-9).slice());
         fmt.setByteBuffer("csd-1", ByteBuffer.wrap(b,pps,end-pps).slice());
         fmt.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE,4*1024*1024);
@@ -83,7 +84,7 @@ final class Decoder {
                 handler.removeCallbacks(pump);
                 handler.postDelayed(pump,4);
             } catch (Exception err) {
-                listener.fail(tr("解码失败，请在 Mac 尝试 --width 1280"));
+                listener.fail(tr("当前画质解码失败，请在 Mac 停止主机，将串流宽度改为 1280 后重新启动。"));
             } finally {
                 pending.decrementAndGet();
                 if (!closed) ack.run();
