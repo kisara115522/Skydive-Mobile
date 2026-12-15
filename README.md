@@ -17,9 +17,9 @@
 ## 产品演示
 
 <p align="center">
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-zh.mp4"><img src="assets/demo/skydive-zh.gif" width="365" alt="Android 连接 Mac、横屏操控、按住说话与断线重连的 24 秒演示"></a>
+  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.gif" width="288" alt="Android 连接 Mac、横屏操控、按住说话与断线重连的 24 秒演示">
   <br>
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-zh.mp4"><strong>播放有声版 · 24 秒 · MP4</strong></a>
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-zh.mp4"><strong>下载有声演示 · 24 秒 · MP4</strong></a>
 </p>
 
 ## 移动工作空间

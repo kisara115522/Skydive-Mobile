@@ -17,9 +17,9 @@
 ## Product demo
 
 <p align="center">
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><img src="assets/demo/skydive-en.gif" width="365" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android"></a>
+  <img src="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.gif" width="288" alt="A 24-second guide to pairing, desktop control, voice and reconnecting on Android">
   <br>
-  <a href="https://github.com/kisara115522/Skydive-Mobile/blob/main/assets/demo/skydive-en.mp4"><strong>Watch with sound · 24 seconds · MP4</strong></a>
+  <a href="https://raw.githubusercontent.com/kisara115522/Skydive-Mobile/main/assets/demo/skydive-en.mp4"><strong>Download with sound · 24 seconds · MP4</strong></a>
 </p>
 
 The demo and setup guides use English reference views. The v0.4.1 apps display their controls in Chinese.
