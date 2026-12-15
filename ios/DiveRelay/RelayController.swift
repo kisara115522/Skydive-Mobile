@@ -603,6 +603,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         let canvas = view.bounds.size
         let w = turning ? canvas.height : canvas.width
         let h = turning ? canvas.width : canvas.height
+        let orientationChanged = wide != (w > h)
         wide = w > h
         stage.bounds = CGRect(x: 0, y: 0, width: w, height: h)
         stage.center = CGPoint(x: canvas.width/2, y: canvas.height/2)
@@ -619,7 +620,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
                               width: noticeWidth, height: max(44, noticeHeight))
         if wide {
             tools.frame = CGRect(x: edge, y: bottom-46, width: min(255, w*0.43), height: 46)
-            talk.frame = CGRect(x: w-edge-175, y: bottom-50, width: 175, height: 50)
+            talk.frame = CGRect(x: (w-146)/2, y: (h-48)/2, width: 146, height: 48)
         } else {
             tools.frame = CGRect(x: edge, y: bottom-156, width: w-2*edge, height: 46)
             talk.frame = CGRect(x: edge, y: bottom-94, width: w-2*edge, height: 58)
@@ -628,6 +629,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         meter.frame = CGRect(x: talk.frame.minX + 14, y: talk.frame.minY - 6, width: talk.frame.width - 28, height: 3)
         tip.isHidden = wide || hiddenHUD
         meter.isHidden = !held
+        if orientationChanged && framesReceived {
+            if held { stopSpeaking() }
+            if wide { hideControls() } else { showControls() }
+            updateTalk()
+        }
     }
 
     private func cancelImage() {
@@ -846,12 +852,18 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
 
     private func updateTalk() {
         let visible = mode != .off && framesReceived
-        talk.isHidden = !visible || hiddenHUD
+        talk.isHidden = !visible || (!wide && hiddenHUD)
         skydive.isEnabled = !skydive.isHidden && !held && !awaitingMac
         talk.isEnabled = visible
         talk.configuration?.title = !micGranted ? "启用麦克风" :
             (held ? (mode == .meter ? "测音中" : "正在说话") : (mode == .meter ? "按住测音" : "按住说话"))
-        talk.configuration?.baseBackgroundColor = held ? coral : mint
+        var style = talk.configuration!
+        style.baseBackgroundColor = held ? coral : (wide ? UIColor(white: 0.06, alpha: 0.48) : mint)
+        style.baseForegroundColor = wide && !held ? .white : .black
+        style.cornerStyle = wide ? .capsule : .large
+        style.background.strokeColor = wide ? UIColor.white.withAlphaComponent(0.38) : nil
+        style.background.strokeWidth = wide ? 1 : 0
+        talk.configuration = style
         tip.text = mode == .meter ? "只显示音量，不会送入 Skydive" :
             (mode == .off ? "双击放大，拖动查看局部" : "松手停止送音，Skydive 仍可能监听")
         if saveFailed { tip.text = "钥匙串不可用，本次连接不会保存。" }
@@ -871,6 +883,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             }
             return
         }
+        if wide && !hiddenHUD { hideControls() }
         held = true
         press &+= 1
         hideWork?.cancel()
@@ -889,7 +902,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         relay?.release()
         audio.stop()
         updateTalk()
-        showControls()
+        if !wide { showControls() }
     }
 
     func suspend() {
@@ -981,26 +994,34 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         turning = false
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.showControls() }
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self, self.framesReceived else { return }
+            if self.wide { self.hideControls() } else { self.showControls() }
+        }
     }
 
     private func turn() {
         turning.toggle()
         view.setNeedsLayout()
         UIView.animate(withDuration: 0.22) { self.view.layoutIfNeeded() }
-        showControls()
     }
 
     private func hideControls() {
         guard !held, framesReceived else { return }
+        hideWork?.cancel()
         hiddenHUD = true
-        let items: [UIView] = [head, tools, talk, tip]
+        if wide {
+            talk.layer.removeAllAnimations()
+            talk.alpha = 1
+            talk.isHidden = mode == .off
+        }
+        let items: [UIView] = wide ? [head, tools, tip] : [head, tools, talk, tip]
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18,
                        delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             items.forEach { $0.alpha = 0 }
         } completion: { [weak self] _ in
             guard self?.hiddenHUD == true else { return }
-            items.forEach { $0.isHidden = true }
+            items.filter { $0 !== self?.talk || self?.wide == false }.forEach { $0.isHidden = true }
         }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
@@ -1021,7 +1042,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         if wide && !held {
             let item = DispatchWorkItem { [weak self] in self?.hideControls() }
             hideWork = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.7, execute: item)
         }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
