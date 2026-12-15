@@ -237,6 +237,7 @@ final class HostModel: ObservableObject {
             speaking=m["speaking"] as? Bool ?? false
             streaming=m["streaming"] as? Bool ?? false
             if let problem=m["error"] as? String,!problem.isEmpty {error=problem}
+            else if streaming && error.hasPrefix("手机连接超时") {error=""}
             phase=active.isEmpty ? .waiting : .connected
             if !active.isEmpty {pairLink=""}
             statusChanged?(speaking ? "talk" : active.isEmpty ? "waiting":"connected")

@@ -158,7 +158,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             report(false, "Mac 尚未确认操作，请查看画面核实。")
         }
         if enabled && !commands.enabled { availability(false) }
-        if age > (beacon == 0 ? 12 : 2) {
+        if age > (beacon == 0 ? 12 : 5) {
             finish("连接超时，请检查网络。", retry: true)
         } else if active != 0, age > 0.32 || (!accepted && now - silentSince > 0.45) {
             cancelTalk()
@@ -184,6 +184,9 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         } else if status == 1008 {
             retryable = false
             reason = enrolling ? "配对码无效或已过期，请重新扫码。" : "Mac 已拒绝此设备，请重新配对。"
+        } else if status == 4002 {
+            retryable = true
+            reason = "网络超时，请在 Mac 选择「1280 · 省流」。"
         } else if status == 1013 {
             retryable = true
             reason = "Mac 暂时忙碌，请稍后重试。"

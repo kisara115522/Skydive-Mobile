@@ -1,5 +1,6 @@
 """Tests for the local GUI bridge. No desktop or physical audio is captured."""
 import asyncio
+import json
 import unittest
 from unittest.mock import patch
 
@@ -45,6 +46,43 @@ class Controls(unittest.IsolatedAsyncioTestCase):
         self.actions=Actions()
         self.session.skydive=self.actions.request
         self.addAsyncCleanup(self.session.close)
+
+    async def test_delayed_heartbeats_keep_video_only(self):
+        s=self.session
+        now=10.
+        s.voice.clock=lambda:now
+        s.pong=now
+        first=s.voice.tick()
+        self.assertTrue(s.voice.begin(1,first))
+        with patch("relay.time.monotonic",lambda:now):
+            for i in range(1,61):
+                now=10+i*.12
+                beacon=s.voice.tick()
+                if i>=4:
+                    delayed=beacon-4
+                    s.receive('{"type":"pong","press":1,"beacon":%d}' % delayed)
+                    self.assertEqual(s.pong,now)
+                    self.assertFalse(s.voice.fresh(delayed))
+                    self.assertEqual(s.voice.id,0)
+            last=s.pong
+            now+=.1
+            for invalid in (delayed,delayed-1,beacon+1,True,None):
+                s.receive(json.dumps(dict(type="pong",press=0,beacon=invalid)))
+            self.assertEqual(s.pong,last)
+            now+=5
+            s.receive('{"type":"pong","press":0,"beacon":%d}' % beacon)
+            self.assertEqual(s.pong,last)
+            await s.monitor()
+        self.assertTrue(s.timed_out)
+        self.assertTrue(s.finished.is_set())
+
+    async def test_stalled_heartbeat_writer_leaves_room_for_control(self):
+        s=self.session
+        for i in range(36):
+            s.send(type="tick",beacon=i)
+        s.send(type="gate",press=0)
+        self.assertEqual(s.outbox.qsize(),2)
+        self.assertFalse(s.finished.is_set())
 
     async def test_click_only_after_display_ack_and_with_fresh_coordinates(self):
         s=self.session

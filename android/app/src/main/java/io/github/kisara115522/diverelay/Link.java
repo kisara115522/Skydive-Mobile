@@ -77,7 +77,7 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                 gap=time-last;
                 if(talk.expired(time,last)) interruptTalk(talk.id());
             }
-            if (gap>(beacon==0?12000:2200)) fail("连接超时，请确认 Mac 在线");
+            if (gap>(beacon==0?12000:5000)) fail("连接超时，请确认 Mac 在线");
         },100,100,TimeUnit.MILLISECONDS);
     }
     @Override public void onOpen(WebSocket ws,Response r) {
@@ -160,7 +160,8 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     @Override public void onClosing(WebSocket ws,int code,String reason) {
         if(code==4001 && ready) {locked(null,null);return;}
         ws.close(code,null);
-        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":"Mac 已断开");
+        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":
+            code==4002?"网络超时，请在 Mac 选择「1280 · 省流」":"Mac 已断开");
     }
     @Override public void onClosed(WebSocket ws,int code,String reason) {
         if(code==4001 && ready) locked(null,null);

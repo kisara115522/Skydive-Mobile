@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 CAPTURE = (Path(sys.executable).resolve().parents[3] / "capture"
            if getattr(sys, "frozen", False) else ROOT / ".build/capture")
 HZ = 48_000
+VIEW_TIMEOUT = 5.0  # Seconds without a new heartbeat. Control/audio still expire at 350 ms.
 FRAME = 480  # 10 ms of mono, signed little-endian PCM
 AUDIO = struct.Struct("!III")  # press, sequence, last server beacon
 VIDEO = struct.Struct("!IQB")  # payload length, mach uptime ns, IDR flag
@@ -138,7 +139,7 @@ class Voice:
     def tick(self):
         now = self.clock()
         self.beacon += 1
-        self.beacons = {k:v for k,v in self.beacons.items() if now-v < .35}
+        self.beacons = {k:v for k,v in self.beacons.items() if now-v < VIEW_TIMEOUT}
         self.beacons[self.beacon] = now
         if self.id and now >= self.deadline:
             self.mute()
@@ -147,8 +148,12 @@ class Voice:
             raise RuntimeError("音频设备已离线")
         return self.beacon
 
+    def recent(self, beacon, window=VIEW_TIMEOUT):
+        return (type(beacon) is int and beacon in self.beacons
+                and self.clock()-self.beacons[beacon] < window)
+
     def fresh(self, beacon):
-        return type(beacon) is int and self.clock()-self.beacons.get(beacon, -10) < .35
+        return self.recent(beacon, .35)
 
     def begin(self, press, beacon):
         if self.mode == "off" or type(press) is not int or not self.highest_press < press <= 0xffffffff:
