@@ -1,0 +1,28 @@
+# Offline Mac sign-in
+
+The experimental phone clients ship the same self-contained `Viewer.html`. The Android host loads the local resource into an isolated WebView. The iOS host uses a nonpersistent WKWebView. The primary video decoder, pairing and microphone remain native. No web server or browser account is required.
+
+## Session boundaries
+
+- Only a signed resume on a previously paired Tailscale Mac can unlock the entry point. The streaming host must explicitly report a locked session, Screen Sharing and tailnet mode. The phone obtains the destination from its saved pairing. No redirect or caller-specified URL is accepted.
+- A user action opens the built-in viewer. Native code validates all DNS results as Tailscale private addresses, then opens one TCP connection to a validated numeric address on port 5900. Do not publish Screen Sharing on the internet. Enable only your own user and restrict network access independently.
+- The viewer accepts Apple Remote Desktop user authentication only. The local page takes the credentials in memory for the current attempt. The RFB library handles the authentication exchange directly with macOS. Credentials are not stored as app settings or added to the host pairing protocol. The transport runs through Tailscale. This is separate from the WSS video connection.
+- The page cannot fetch remote scripts or initiate network requests. It uses a fixed message channel, disables clipboard exchange, and never requests or receives the WSS pairing secret. Authentication errors terminate the attempt. There is no retry loop for a login.
+- Once after authentication or when the user requests HD playback, the viewer stops sending input and requesting new frames. A failed recheck can return to the shared desktop. A successful handoff leaves the read-only session connected to avoid immediately relocking the Mac. Backgrounding or explicitly disconnecting closes it.
+- A locked screen, switching users, and FileVault preboot are different states. Test from a physical device before relying on the app. No real Mac password is used in the automated tests.
+
+## Rebuild
+
+Run these commands here in a clean checkout with Node.js and npm. The checked-in bundle means neither platform needs Node.js to build its app.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+git diff --exit-code -- Viewer.html
+```
+
+The wrapper relies on version-specific negotiation and framebuffer hooks. Review them and rerun the Android and iOS offline tests before changing the dependency. The test APK uses an in-memory peer and never opens a desktop socket.
+
+## Third-party software
+
+The pinned [noVNC 1.7.0 source archive](https://registry.npmjs.org/@novnc/novnc/-/novnc-1.7.0.tgz) provides the RFB implementation under MPL-2.0. The source is also available from [noVNC](https://github.com/novnc/noVNC/tree/v1.7.0). The package lock records its integrity. The source for the app-specific adapter is in `viewer.js`. The generated HTML contains the upstream notices, authors, MPL-2.0 text and bundled pako notice.

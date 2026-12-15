@@ -77,6 +77,7 @@ struct Feedback {
     let frames: Int
     let size: (Int, Int)
     let fps: Int
+    let clicks: Bool
 }
 
 final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
@@ -89,6 +90,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
     var skydiveAvailable: ((Bool) -> Void)?
     var skydiveResult: ((Bool, String) -> Void)?
     private var commands = SkydiveCommands()
+    private var clickAllowed = false
     private let worker = DispatchQueue(label: "DiveRelay.socket", qos: .userInteractive)
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
@@ -155,7 +157,7 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             report(false, "Mac 尚未确认操作，请查看画面核实。")
         }
         if enabled && !commands.enabled { availability(false) }
-        if age > (beacon == 0 ? 12 : 2) {
+        if age > (beacon == 0 ? 12 : 5) {
             finish("连接超时，请检查网络。", retry: true)
         } else if active != 0, age > 0.32 || (!accepted && now - silentSince > 0.45) {
             cancelTalk()
@@ -181,6 +183,9 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
         } else if status == 1008 {
             retryable = false
             reason = enrolling ? "配对码无效或已过期，请重新扫码。" : "Mac 已拒绝此设备，请重新配对。"
+        } else if status == 4002 {
+            retryable = true
+            reason = "网络超时，请在 Mac 选择「1280 · 省流」。"
         } else if status == 1013 {
             retryable = true
             reason = "Mac 暂时忙碌，请稍后重试。"
@@ -355,7 +360,8 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
             reportFrames = video.frames
         }
         let peak = min(1, max(0, (object["peak"] as? Double ?? 0) / 25500))
-        let stats = Feedback(mode: mode, volume: peak, frames: video.frames, size: video.resolution, fps: fps)
+        clickAllowed = (object["clicks"] as? Bool) == true
+        let stats = Feedback(mode: mode, volume: peak, frames: video.frames, size: video.resolution, fps: fps, clicks: clickAllowed)
         DispatchQueue.main.async { self.feedback?(stats) }
     }
 
@@ -377,6 +383,16 @@ final class Relay: NSObject, URLSessionWebSocketDelegate, @unchecked Sendable {
                 return
             }
             self.control(message)
+        }
+    }
+
+    func click(x: Double, y: Double) {
+        let tapped = now
+        worker.async {
+            guard self.phase == .watching, self.clickAllowed, self.active == 0,
+                  self.video.frames > 0, self.now - self.lastTick < 0.30, self.now - tapped < 0.30,
+                  (0...1).contains(x), (0...1).contains(y) else { return }
+            self.control(["type":"click", "x":x, "y":y, "beacon":self.beacon])
         }
     }
 

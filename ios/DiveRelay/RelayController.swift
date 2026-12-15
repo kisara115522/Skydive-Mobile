@@ -1,4 +1,5 @@
 import UIKit
+import SwiftUI
 import AVFoundation
 import VisionKit
 import PhotosUI
@@ -74,6 +75,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private let more = button("", "ellipsis")
     private let pasteLink = button("粘贴链接", "doc.on.clipboard")
     private let photoCode = button("从相册识别", "photo.on.rectangle")
+    private let guide = button("图文教程", "book")
     private let alternatives = UIStackView()
     private var imageSelection: UUID?
     private var imageLoading: Progress?
@@ -85,6 +87,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private let loginHelp = button("远程登录", "lock")
     private let exitLock = button("返回", "chevron.left")
     private var macLock: MacLock?
+    private var desktopGrant: DesktopGrant?
+    private var desktop: DesktopViewer?
+    private var checkTimeout: DispatchWorkItem?
     private var loginReturn = LoginReturn()
     private let connectSaved = button("连接 Mac", "desktopcomputer", filled: true)
     private let forget = button("忘记此 Mac", "link.badge.minus")
@@ -98,6 +103,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var hasSavedHost = false
     private let scan = button("扫描配对码", "qrcode.viewfinder", filled: true)
     private var surface = VideoSurface()
+    private var frozen: VideoSurface?
+    private let offline = UIView()
+    private let retryButton = button("重新连接", "arrow.clockwise", filled: true)
+    private let retryReason = label("", 14, .lightGray)
     private let stage = UIView()
     private let head = UIStackView()
     private let tools = UIStackView()
@@ -108,6 +117,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var awaitingMac = false
     private let fps = label("", 12, .white, .medium)
     private let disconnectButton = button("断开", "xmark")
+    private let operate = button("操控", "cursorarrow")
+    private var controlling = false
+    private var clickAllowed = false
     private let rotate = button("", "rotate.right")
     private let fit = button("全景", "arrow.up.left.and.down.right")
     private let magnify = button("2×", "plus.magnifyingglass")
@@ -131,15 +143,26 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private var lastSent: Double = 0
     private var size = CGSize(width: 16, height: 10)
     private var framesReceived = false
+    private var firstFrameTimeout: DispatchWorkItem?
 
-    override var prefersStatusBarHidden: Bool { relay != nil }
-    override var prefersHomeIndicatorAutoHidden: Bool { relay != nil && hiddenHUD }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        framesReceived || frozen != nil || desktop != nil ? .allButUpsideDown : .portrait
+    }
+    private func updateOrientation() {
+        setNeedsUpdateOfSupportedInterfaceOrientations()
+        if supportedInterfaceOrientations == .portrait {
+            view.window?.windowScene?.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait))
+        }
+    }
+
+    override var prefersStatusBarHidden: Bool { framesReceived || frozen != nil }
+    override var prefersHomeIndicatorAutoHidden: Bool { framesReceived && hiddenHUD }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        view.addSubview(home)
         view.addSubview(stage)
+        view.addSubview(home)
         view.addSubview(privacy)
         privacy.backgroundColor = .black
         privacy.isHidden = true
@@ -191,6 +214,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         heading.minimumScaleFactor = 0.8
         heading.numberOfLines = 1
         scan.addTarget(self, action: #selector(startScan), for: .touchUpInside)
+        guide.addAction(UIAction { [weak self] _ in self?.showGuide() }, for:.touchUpInside)
         photoCode.addAction(UIAction { [weak self] _ in self?.pickScreenshot() }, for: .touchUpInside)
         alternatives.distribution = .fillEqually
         alternatives.spacing = 10
@@ -218,12 +242,13 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         landing.axis = .vertical
         landing.alignment = .fill
         landing.spacing = 12
-        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, loginHelp, exitLock, scan, alternatives, forget, privacyText] as [UIView] {
+        for v in [image, heading, savedHost, info, connectSaved, cancelRetry, loginHelp, exitLock, scan, alternatives, forget, guide, privacyText] as [UIView] {
             landing.addArrangedSubview(v)
         }
         landing.setCustomSpacing(32, after: image)
         landing.setCustomSpacing(36, after: info)
-        landing.setCustomSpacing(22, after: alternatives)
+        landing.setCustomSpacing(12, after: alternatives)
+        guide.heightAnchor.constraint(greaterThanOrEqualToConstant:46).isActive=true
         landing.setCustomSpacing(22, after: loginHelp)
         for action in [connectSaved, cancelRetry, loginHelp, exitLock, scan, pasteLink, photoCode, forget] {
             action.configuration?.background.cornerRadius = 17
@@ -255,13 +280,16 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             info.text = "请解锁手机后再试。"
             hasSavedHost = false
         }
-        let retrying = retryTicket != nil
+        let pending = relay != nil && !framesReceived
+        let retrying = retryTicket != nil || pending
+        guide.isHidden = retrying
+        cancelRetry.configuration?.title = pending ? "取消连接" : "取消重连"
         if !hasSavedHost || retrying { expanded = false }
         more.isHidden = !hasSavedHost || retrying
         more.configuration?.image = UIImage(systemName: expanded ? "xmark" : "ellipsis")
         more.accessibilityLabel = expanded ? "收起选项" : "更多选项"
         heading.text = macLock == nil ? "连接你的 Mac" : "Mac 已锁屏"
-        loginHelp.isHidden = !hasSavedHost
+        loginHelp.isHidden = !hasSavedHost || pending
         loginHelp.configuration?.title = macLock?.sharing == false ? "查看屏幕共享设置" : "远程登录"
         exitLock.isHidden = macLock == nil
         savedHost.isHidden = !hasSavedHost
@@ -269,7 +297,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         connectSaved.isHidden = !hasSavedHost || retrying
         forget.isHidden = !expanded
         cancelRetry.isHidden = !retrying
-        scan.isHidden = hasSavedHost && !expanded
+        scan.isHidden = pending || (hasSavedHost && !expanded)
         alternatives.isHidden = scan.isHidden
         scan.configuration?.title = hasSavedHost ? "扫码更换 Mac" : "扫码配对"
         scan.configuration?.baseBackgroundColor = hasSavedHost ? panel : mint
@@ -283,9 +311,15 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         cancelImage()
         let target = SavedScreen(saved, lock: macLock)
         let guide = "在 Mac 的「系统设置 → 通用 → 共享 → 屏幕共享」中仅允许自己的账户。"
+        let embedded = desktopGrant.flatMap { $0.matches(saved) ? $0 : nil }
         var message = guide
         if let target {
-            message += "\n\n在 Screens 5 中保存以下地址，选择「Mac 用户」认证。仅在该客户端完成登录。\n\n" + target.host
+            if embedded != nil {
+                message += "\n\n内置登录为实验功能，通过 Tailscale 直接连接下方 Mac 的屏幕共享。请核对主机后继续。"
+            } else {
+                message += "\n\n请先检查并重连。若 Mac 已锁屏且启用了屏幕共享，可选择内置登录。"
+            }
+            message += "\n\n也可在 Screens 5 保存此地址并选择「Mac 用户」认证。\n\n" + target.host
             if macLock?.sharing == false {
                 message += "\n\n屏幕共享尚未开启，请先在 Mac 设置。"
             } else if macLock?.sharing == nil {
@@ -295,6 +329,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
             message += "\n\n此配对没有可验证的 Tailscale 地址。请在 Mac 上登录，或使用自己的远程桌面客户端。"
         }
         let sheet = UIAlertController(title: "远程登录 Mac", message: message, preferredStyle: .alert)
+        if let embedded {
+            sheet.addAction(UIAlertAction(title: "在 App 内登录（实验）", style: .default) { [weak self] _ in
+                self?.presentDesktop(embedded)
+            })
+        }
         if let target {
             if macLock?.sharing != false {
                 sheet.addAction(UIAlertAction(title: "打开 Screens 5", style: .default) { [weak self] _ in
@@ -311,6 +350,56 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         sheet.addAction(UIAlertAction(title: "返回", style: .cancel))
         present(sheet, animated: true)
+    }
+
+    private func presentDesktop(_ grant: DesktopGrant) {
+        guard !inactive, desktop == nil, relay == nil, grant == desktopGrant,
+              macLock?.tailnet == true, macLock?.sharing == true,
+              grant.matches(try? store.read()) else { return }
+        allowReconnect = false
+        loginReturn = LoginReturn()
+        let viewer = DesktopViewer(grant: grant, transport: DesktopTCP())
+        desktop = viewer
+        updateOrientation()
+        viewer.frame = view.bounds
+        viewer.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.insertSubview(viewer, belowSubview: privacy)
+        home.isHidden = true
+        viewer.start(resume: { [weak self, weak viewer] in
+            guard let self, let viewer, self.desktop === viewer, !self.inactive,
+                  let saved = try? self.store.read(), grant.matches(saved) else {
+                viewer?.stop("设备状态已变化，请重新连接。")
+                return
+            }
+            self.connect(saved, once: true)
+            let timeout = DispatchWorkItem { [weak self] in
+                self?.restoreLogin("未能取得高清画面，请检查 Mac 登录状态。")
+            }
+            self.checkTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
+        }, closed: { [weak self, weak viewer] reason in
+            guard let self, self.desktop === viewer else { return }
+            self.disconnect(reason)
+        })
+    }
+
+    private func restoreLogin(_ message: String) {
+        guard let desktop, desktop.state == .checking else { return }
+        checkTimeout?.cancel()
+        checkTimeout = nil
+        allowReconnect = false
+        clearPlayer(message)
+        home.isHidden = true
+        desktop.returnToDesktop(message)
+    }
+
+    private func closeDesktop() {
+        checkTimeout?.cancel()
+        checkTimeout = nil
+        desktop?.stop("会话已关闭。", notify: false)
+        desktop = nil
+        desktopGrant = nil
+        if relay == nil { home.isHidden = false; updateOrientation() }
     }
 
     private var currentScreen: SavedScreen? {
@@ -391,7 +480,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func buildPlayer() {
         surface.display.videoGravity = .resizeAspect
         stage.backgroundColor = .black
-        for v in [surface, head, tools, talk, meter, tip, notice] as [UIView] { stage.addSubview(v) }
+        for v in [surface, head, tools, talk, meter, tip, operate, notice] as [UIView] { stage.addSubview(v) }
+        buildOffline()
         notice.isHidden = true
         notice.accessibilityIdentifier = "skydive.result"
         notice.textAlignment = .center
@@ -439,11 +529,49 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         talk.addTarget(self, action: #selector(pressDown), for: .touchDown)
         talk.addTarget(self, action: #selector(stopSpeaking), for: [.touchUpInside,.touchUpOutside,.touchCancel,.touchDragExit])
         talk.isExclusiveTouch = true
+        operate.addAction(UIAction { [weak self] _ in
+            guard let self, self.framesReceived, !self.held else { return }
+            guard self.controlling || self.clickAllowed else {
+                self.showNotice("请在 Mac 主机「设置」允许已配对手机点击共享屏幕", color: coral)
+                return
+            }
+            self.setControl(!self.controlling)
+            if self.controlling { self.hideControls() } else { self.showControls() }
+        }, for: .touchUpInside)
         meter.progressTintColor = mint
         meter.trackTintColor = panel
         tip.textAlignment = .center
         tip.numberOfLines = 2
         enableGestures()
+    }
+
+    private func buildOffline() {
+        offline.backgroundColor = UIColor.black.withAlphaComponent(0.52)
+        offline.isHidden = true
+        stage.addSubview(offline)
+        let title = label("连接已断开", 20, .white, .bold)
+        title.textAlignment = .center
+        retryReason.textAlignment = .center
+        retryReason.numberOfLines = 3
+        let homeButton = button("返回首页", "house")
+        let card = UIStackView(arrangedSubviews: [title, retryReason, retryButton, homeButton])
+        card.axis = .vertical
+        card.spacing = 12
+        card.backgroundColor = panel
+        card.layer.cornerRadius = 20
+        card.isLayoutMarginsRelativeArrangement = true
+        card.layoutMargins = UIEdgeInsets(top: 20, left: 18, bottom: 16, right: 18)
+        card.translatesAutoresizingMaskIntoConstraints = false
+        offline.addSubview(card)
+        NSLayoutConstraint.activate([
+            card.widthAnchor.constraint(equalToConstant: 300),
+            card.centerXAnchor.constraint(equalTo: offline.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: offline.centerYAnchor),
+            retryButton.heightAnchor.constraint(equalToConstant: 48),
+            homeButton.heightAnchor.constraint(equalToConstant: 44)
+        ])
+        retryButton.addAction(UIAction { [weak self] _ in self?.reconnect(manual: true) }, for: .touchUpInside)
+        homeButton.addAction(UIAction { [weak self] _ in self?.disconnect("已返回首页") }, for: .touchUpInside)
     }
 
     private func attachMenu(to connection: Relay) {
@@ -497,7 +625,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     private func enableGestures() {
-        let one = UITapGestureRecognizer(target: self, action: #selector(toggle))
+        let one = UITapGestureRecognizer(target: self, action: #selector(toggle(_:)))
         let twice = UITapGestureRecognizer(target: self, action: #selector(doubleTap))
         twice.numberOfTapsRequired = 2
         one.require(toFail: twice)
@@ -526,11 +654,14 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         let canvas = view.bounds.size
         let w = turning ? canvas.height : canvas.width
         let h = turning ? canvas.width : canvas.height
+        let orientationChanged = wide != (w > h)
         wide = w > h
         stage.bounds = CGRect(x: 0, y: 0, width: w, height: h)
         stage.center = CGPoint(x: canvas.width/2, y: canvas.height/2)
         stage.transform = turning ? CGAffineTransform(rotationAngle: .pi/2) : .identity
         surface.frame = stage.bounds
+        frozen?.frame = stage.bounds
+        offline.frame = stage.bounds
         let edge = max(16, turning ? max(insets.top,insets.bottom) : max(insets.left,insets.right))
         let top = max(12, turning ? insets.left : insets.top)
         let bottom = h - max(16, turning ? insets.right : insets.bottom)
@@ -541,16 +672,24 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         notice.frame = CGRect(x: (w-noticeWidth)/2, y: head.frame.maxY + 10,
                               width: noticeWidth, height: max(44, noticeHeight))
         if wide {
-            tools.frame = CGRect(x: edge, y: bottom-46, width: min(255, w*0.43), height: 46)
-            talk.frame = CGRect(x: w-edge-175, y: bottom-50, width: 175, height: 50)
+            talk.frame = CGRect(x: (w-146)/2, y: bottom-48, width: 146, height: 48)
+            let room = talk.frame.minX - edge - 12
+            tools.frame = CGRect(x: edge, y: room >= 230 ? bottom-46 : talk.frame.minY-56,
+                                 width: room >= 230 ? min(255, room) : min(255, w-2*edge), height: 46)
         } else {
             tools.frame = CGRect(x: edge, y: bottom-156, width: w-2*edge, height: 46)
             talk.frame = CGRect(x: edge, y: bottom-94, width: w-2*edge, height: 58)
         }
+        operate.frame = CGRect(x: edge, y: tools.frame.minY-52, width: 116, height: 44)
         tip.frame = CGRect(x: edge, y: bottom-30, width: w-2*edge, height: 32)
         meter.frame = CGRect(x: talk.frame.minX + 14, y: talk.frame.minY - 6, width: talk.frame.width - 28, height: 3)
         tip.isHidden = wide || hiddenHUD
         meter.isHidden = !held
+        if orientationChanged && framesReceived {
+            if held { stopSpeaking() }
+            if wide { hideControls() } else { showControls() }
+            updateTalk()
+        }
     }
 
     private func cancelImage() {
@@ -604,9 +743,36 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
     }
 
+    private func showGuide() {
+        guard !inactive, relay == nil, presentedViewController == nil,
+              let pages=try? GuideStep.load(), !pages.isEmpty else {return}
+        cancelImage()
+        let sheet=UIHostingController(rootView:SetupGuide(pages:pages) { [weak self] action in
+            self?.dismiss(animated:true) { [weak self] in
+                if action=="scan" {self?.startScan()} else {self?.pickScreenshot()}
+            }
+        })
+        present(sheet,animated:true)
+    }
+
+    private func permissionHelp(_ text:String) {
+        guard presentedViewController==nil else {return}
+        let prompt=UIAlertController(title:"打开本机设置",message:text,preferredStyle:.alert)
+        prompt.addAction(UIAlertAction(title:"前往设置",style:.default) { _ in
+            UIApplication.shared.open(URL(string:UIApplication.openSettingsURLString)!)
+        })
+        prompt.addAction(UIAlertAction(title:"稍后",style:.cancel))
+        present(prompt,animated:true)
+    }
+
     @objc private func startScan() {
         cancelImage()
         if retryTicket != nil { disconnect("已取消重连。") }
+        guard relay==nil, presentedViewController==nil else {return}
+        if AVCaptureDevice.authorizationStatus(for:.video) == .denied {
+            permissionHelp("打开「相机」后再扫码。也可以点「从相册识别」选择配对码截图。")
+            return
+        }
         guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
             info.text = "当前无法扫码，请授权相机或粘贴链接。"
             return
@@ -651,7 +817,9 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     func connect(_ pairing: Pairing, once: Bool = false) {
-        guard relay == nil else { return }
+        guard relay == nil, desktop == nil || desktop?.state == .checking else { return }
+        if desktop == nil { desktopGrant = nil }
+        let resumedDevice = pairing.secret == nil ? pairing : nil
         macLock = nil
         loginReturn = LoginReturn()
         cancelImage()
@@ -660,6 +828,10 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         allowReconnect = pairing.secret == nil && !once
         saveFailed = false
         let connection = Relay(surface.display.sampleBufferRenderer)
+        if frozen != nil {
+            retryButton.isEnabled = false
+            retryReason.text = "正在等待 Mac 画面…"
+        }
         connection.ready = { [weak self, weak connection] device, fresh in
             guard let self, let connection, self.relay === connection else { return }
             do {
@@ -673,6 +845,23 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.feedback = { [weak self, weak connection] f in
             guard let self, let connection, self.relay === connection else { return }
+            if !self.framesReceived {
+                guard f.frames > 0, self.surface.display.sampleBufferRenderer.status == .rendering else { return }
+                if #available(iOS 17.4, *), !self.surface.display.isReadyForDisplay { return }
+                self.firstFrameTimeout?.cancel()
+                self.firstFrameTimeout = nil
+                self.removeFrozen()
+                self.home.isHidden = true
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+            if let desktop = self.desktop, desktop.state == .checking {
+                self.checkTimeout?.cancel()
+                self.checkTimeout = nil
+                desktop.keepReadOnly()
+                self.showNotice("高清画面已恢复 · 屏幕共享保持只读", color: mint)
+            }
+            // A one-shot lock check ends at the first live frame, even if the
+            // screen-sharing session stays open read-only behind the player.
             if once, f.frames > 0, !self.saveFailed { self.allowReconnect = true }
             self.render(f)
         }
@@ -683,13 +872,18 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         }
         connection.ended = { [weak self, weak connection] reason in
             guard let self, let connection, self.relay === connection else { return }
-            if let lock = connection.macLock {
+            if self.desktop?.state == .checking,
+               (connection.retryable || (connection.macLock?.sharing == true && connection.macLock?.tailnet == true)) {
+                self.restoreLogin(connection.macLock == nil ? reason : "Mac 仍处于锁屏，请完成登录再检查。")
+            } else if let lock = connection.macLock {
                 self.disconnect(reason)
                 self.macLock = lock
+                if let resumedDevice {
+                    self.desktopGrant = DesktopGrant(signed: resumedDevice, saved: try? self.store.read(), lock: lock)
+                }
                 self.refreshHost()
             } else if self.allowReconnect && connection.retryable {
-                self.clearPlayer(reason)
-                self.retry(reason)
+                self.interruptedPlayback(reason)
             } else {
                 self.disconnect(reason)
             }
@@ -700,18 +894,30 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         badge.text = "连接中"
         fps.text = ""
         tip.text = "等待 Mac 画面"
-        home.isHidden = true
+        // Decode underneath the opaque home screen, with the rendering layer mounted.
         stage.isHidden = false
-        view.setNeedsLayout()
         talk.isEnabled = false
         talk.isHidden = true
-        showControls()
-        UIApplication.shared.isIdleTimerDisabled = true
-        setNeedsStatusBarAppearanceUpdate()
+        if desktop == nil {
+            info.text = "正在连接 Mac，等待画面…"
+            refreshHost()
+            let timeout = DispatchWorkItem { [weak self, weak connection] in
+                guard let self, let connection, self.relay === connection, !self.framesReceived else { return }
+                let message = "未收到画面，请检查 Mac 录屏权限和网络。"
+                if self.allowReconnect {
+                    self.interruptedPlayback(message)
+                } else { self.disconnect(message) }
+            }
+            firstFrameTimeout = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
+        }
+        view.setNeedsLayout()
         connection.open(pairing)
     }
 
     private func render(_ f: Feedback) {
+        clickAllowed = f.clicks
+        if controlling && !clickAllowed { setControl(false) }
         let first = !framesReceived && f.frames > 0
         framesReceived = f.frames > 0
         if framesReceived {
@@ -722,7 +928,11 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         if mode != f.mode || first {
             mode = f.mode
             updateTalk()
-            if first { showControls() }
+            if first {
+                updateOrientation()
+                setNeedsStatusBarAppearanceUpdate()
+                if wide { hideControls() } else { showControls() }
+            }
         }
         badge.text = held ? (mode == .meter ? "测音中" : "发送中") :
             (mode == .off ? "仅观看" : mode == .meter ? "仅测音" : "手机麦克风")
@@ -732,12 +942,18 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
 
     private func updateTalk() {
         let visible = mode != .off && framesReceived
-        talk.isHidden = !visible || hiddenHUD
+        talk.isHidden = !visible || (!wide && hiddenHUD)
         skydive.isEnabled = !skydive.isHidden && !held && !awaitingMac
         talk.isEnabled = visible
         talk.configuration?.title = !micGranted ? "启用麦克风" :
             (held ? (mode == .meter ? "测音中" : "正在说话") : (mode == .meter ? "按住测音" : "按住说话"))
-        talk.configuration?.baseBackgroundColor = held ? coral : mint
+        var style = talk.configuration!
+        style.baseBackgroundColor = held ? coral : (wide ? UIColor(white: 0.06, alpha: 0.48) : mint)
+        style.baseForegroundColor = wide && !held ? .white : .black
+        style.cornerStyle = wide ? .capsule : .large
+        style.background.strokeColor = wide ? UIColor.white.withAlphaComponent(0.38) : nil
+        style.background.strokeWidth = wide ? 1 : 0
+        talk.configuration = style
         tip.text = mode == .meter ? "只显示音量，不会送入 Skydive" :
             (mode == .off ? "双击放大，拖动查看局部" : "松手停止送音，Skydive 仍可能监听")
         if saveFailed { tip.text = "钥匙串不可用，本次连接不会保存。" }
@@ -747,16 +963,21 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     @objc private func pressDown() {
         guard let relay, mode != .off, framesReceived, !held else { return }
         guard micGranted else {
+            if AVAudioApplication.shared.recordPermission == .denied {
+                permissionHelp("打开「麦克风」，回到画面后重新按住说话。")
+                return
+            }
             AVAudioApplication.requestRecordPermission { [weak self] allowed in
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.micGranted = allowed
                     self.updateTalk()
-                    if !allowed { self.tip.text = "请在系统设置中允许麦克风访问" }
+                    if !allowed { self.permissionHelp("打开「麦克风」，回到画面后重新按住说话。") }
                 }
             }
             return
         }
+        if wide && !hiddenHUD { hideControls() }
         held = true
         press &+= 1
         hideWork?.cancel()
@@ -775,23 +996,30 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         relay?.release()
         audio.stop()
         updateTalk()
-        showControls()
+        if !wide { showControls() }
     }
 
     func suspend() {
         inactive = true
         guard isViewLoaded else { return }
-        stopSpeaking()
         privacy.isHidden = false
+        setControl(false)
+        stopSpeaking()
+        // A system microphone permission dialog briefly deactivates the app.
+        // Only an already hidden, read-only session may survive that dialog.
+        if let desktop, desktop.state != .holding { disconnect("App 不在前台，已结束内置登录。") }
     }
 
     func background() {
         inactive = true
+        if desktop != nil { disconnect("App 不在前台，已结束内置登录。") }
+        desktopGrant = nil
         loginReturn.didLeave()
         cancelImage()
         retryTicket?.cancel()
         retryTicket = nil
-        if relay != nil { clearPlayer("已停止串流，回到前台后尝试恢复画面。") }
+        if frozen != nil { disconnect("已暂停连接。") }
+        else if relay != nil { clearPlayer("已停止串流，回到前台后尝试恢复画面。") }
     }
 
     func resume() {
@@ -799,6 +1027,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         privacy.isHidden = true
         micGranted = AVAudioApplication.shared.recordPermission == .granted
         checkAfterLogin()
+        if frozen != nil { return }
         if relay != nil {
             updateTalk()
         } else if allowReconnect && retryTicket == nil {
@@ -809,6 +1038,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     }
 
     func disconnect(_ reason: String) {
+        closeDesktop()
         macLock = nil
         loginReturn = LoginReturn()
         allowReconnect = false
@@ -819,15 +1049,71 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         refreshHost()
     }
 
+    private func interruptedPlayback(_ reason: String) {
+        guard !inactive, framesReceived || frozen != nil else {
+            clearPlayer(reason)
+            retry(reason)
+            return
+        }
+        stopSpeaking()
+        closeDesktop()
+        relay?.close()
+        relay = nil
+        allowReconnect = false
+        firstFrameTimeout?.cancel()
+        hideWork?.cancel()
+        cropWork?.cancel()
+        noticeWork?.cancel()
+        clickAllowed = false
+        setControl(false)
+        awaitingMac = false
+        skydive.menu = nil
+        skydive.isHidden = true
+        framesReceived = false
+        mode = .off
+        crop = .full
+        magnify.configuration?.title = "2×"
+        for item in [head, tools, tip, talk, operate, notice, meter] as [UIView] { item.isHidden = true }
+        if frozen == nil {
+            frozen = surface
+        } else {
+            surface.display.sampleBufferRenderer.flush(removingDisplayedImage: true)
+            surface.removeFromSuperview()
+        }
+        // Decode the next attempt below the last frame. Never copy the desktop to disk.
+        surface = VideoSurface()
+        surface.display.videoGravity = .resizeAspect
+        stage.insertSubview(surface, at: 0)
+        enableGestures()
+        offline.isHidden = false
+        retryButton.isEnabled = true
+        retryReason.text = reason
+        UIApplication.shared.isIdleTimerDisabled = false
+        view.setNeedsLayout()
+    }
+
+    private func removeFrozen() {
+        frozen?.display.sampleBufferRenderer.flush(removingDisplayedImage: true)
+        frozen?.removeFromSuperview()
+        frozen = nil
+        offline.isHidden = true
+    }
+
     private func clearPlayer(_ reason: String) {
         info.text = reason
-        guard let connection = relay else { return }
+        guard relay != nil || frozen != nil else { return }
+        removeFrozen()
         stopSpeaking()
+        let connection = relay
         relay = nil
-        connection.close()
+        connection?.close()
         cropWork?.cancel()
         hideWork?.cancel()
+        firstFrameTimeout?.cancel()
+        firstFrameTimeout = nil
         stage.isHidden = true
+        clickAllowed = false
+        setControl(false)
         noticeWork?.cancel()
         notice.isHidden = true
         skydive.isHidden = true
@@ -847,6 +1133,8 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         magnify.configuration?.title = "2×"
         mode = .off
         framesReceived = false
+        hiddenHUD = false
+        updateOrientation()
         if saveFailed { info.text = "此次配对未保存。请再次扫描 Mac 上的二维码。" }
         view.setNeedsLayout()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -857,26 +1145,35 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
         super.viewWillTransition(to: size, with: coordinator)
         turning = false
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.showControls() }
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            guard let self, self.framesReceived else { return }
+            if self.wide { self.hideControls() } else { self.showControls() }
+        }
     }
 
     private func turn() {
         turning.toggle()
         view.setNeedsLayout()
         UIView.animate(withDuration: 0.22) { self.view.layoutIfNeeded() }
-        showControls()
     }
 
     private func hideControls() {
         guard !held, framesReceived else { return }
+        hideWork?.cancel()
         hiddenHUD = true
-        let items: [UIView] = [head, tools, talk, tip]
+        operate.isHidden = !controlling
+        if wide {
+            talk.layer.removeAllAnimations()
+            talk.alpha = 1
+            talk.isHidden = mode == .off
+        }
+        let items: [UIView] = wide ? [head, tools, tip] : [head, tools, talk, tip]
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.18,
                        delay: 0, options: [.beginFromCurrentState, .curveEaseOut]) {
             items.forEach { $0.alpha = 0 }
         } completion: { [weak self] _ in
             guard self?.hiddenHUD == true else { return }
-            items.forEach { $0.isHidden = true }
+            items.filter { $0 !== self?.talk || self?.wide == false }.forEach { $0.isHidden = true }
         }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
@@ -884,6 +1181,7 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
     private func showControls() {
         guard relay != nil else { return }
         hiddenHUD = false
+        operate.isHidden = false
         head.isHidden = false
         tools.isHidden = false
         tip.isHidden = wide
@@ -897,13 +1195,26 @@ final class RelayController: UIViewController, DataScannerViewControllerDelegate
         if wide && !held {
             let item = DispatchWorkItem { [weak self] in self?.hideControls() }
             hideWork = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: item)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.7, execute: item)
         }
         setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
-    @objc private func toggle() {
-        if hiddenHUD { showControls() } else { hideControls() }
+    private func setControl(_ enabled: Bool) {
+        controlling = enabled
+        operate.configuration?.title = enabled ? "退出操控" : "操控"
+        operate.configuration?.baseBackgroundColor = enabled ? mint : panel
+        operate.configuration?.baseForegroundColor = enabled ? .black : .white
+        operate.isHidden = hiddenHUD && !enabled
+    }
+
+    @objc private func toggle(_ tap: UITapGestureRecognizer) {
+        guard framesReceived, !inactive, !held else { return }
+        let p = tap.location(in: surface)
+        let r = picture
+        if controlling && clickAllowed && r.contains(p) {
+            relay?.click(x: (p.x-r.minX)/r.width, y: (p.y-r.minY)/r.height)
+        } else if hiddenHUD { showControls() } else { hideControls() }
     }
 
     private var picture: CGRect { AVMakeRect(aspectRatio: size, insideRect: surface.bounds) }

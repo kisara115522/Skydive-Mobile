@@ -3,8 +3,10 @@ import argparse
 import asyncio
 import json
 import logging
+import os
 from pathlib import Path
 import signal
+import shutil
 import ssl
 import sys
 import struct
@@ -16,7 +18,7 @@ from pairing import Devices, Auth, HOME
 import mac_session
 import qrcode
 
-from media import BH, MIC, CAPTURE, Screen, Voice, output_device
+from media import BH, MIC, CAPTURE, VIEW_TIMEOUT, Screen, Voice, output_device
 
 
 class Session:
@@ -25,11 +27,16 @@ class Session:
         self.finished = asyncio.Event()
         self.last_crop = 0.
         self.skydive = None
+        self.click = None
+        self.last_click_beacon = 0
         self.lock_check = None
         self.lock_notice = None
+        self.tailnet_ip = None
         self.last_action = 0.
         self.last_action_beacon = 0
         self.started = self.pong = time.monotonic()
+        self.last_pong_beacon = 0
+        self.timed_out = False
 
     def end(self):
         self.voice.mute()
@@ -49,7 +56,10 @@ class Session:
         kind, press, beacon = m.get("type"),m.get("press"),m.get("beacon")
         if kind == "close":
             self.end()
-        elif kind == "pong" and self.voice.fresh(beacon):
+        elif kind == "pong" and self.voice.recent(beacon) and beacon > self.last_pong_beacon:
+            # Delayed video may still be making progress. Voice.keep independently
+            # enforces the much shorter microphone lease.
+            self.last_pong_beacon = beacon
             self.pong = time.monotonic()
             self.voice.keep(press,beacon)
         elif kind == "down":
@@ -60,7 +70,7 @@ class Session:
             self.send(type="gate",press=0)
         elif kind == "skydive" and self.skydive and self.video.frames:
             action = m.get("action")
-            if action not in ("open", "listen", "end"):
+            if action not in ("open", "listen", "end", "shortcut"):
                 return
             now = time.monotonic()
             if not self.voice.fresh(beacon) or beacon <= self.last_action_beacon or now-self.last_action < .65:
@@ -68,6 +78,15 @@ class Session:
                 return
             self.last_action, self.last_action_beacon = now, beacon
             self.skydive(self,action)
+        elif kind == "click" and self.click and self.video.frames and self.acked:
+            x, y = m.get("x"), m.get("y")
+            if (not self.voice.fresh(beacon) or beacon <= self.last_click_beacon
+                    or self.voice.id or time.monotonic()-self.last_crop < .30
+                    or not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y))):
+                return
+            self.last_click_beacon = beacon
+            cx, cy, zoom = self.video.rect
+            self.click(cx + (x - .5)/zoom, cy + (y - .5)/zoom)
         elif kind == "view" and time.monotonic()-self.last_crop >= .08:
             self.video.crop(m.get("x"),m.get("y"),m.get("zoom"))
             self.last_crop = time.monotonic()
@@ -81,12 +100,13 @@ class Session:
                 now = time.monotonic()
                 if self.lock_check and self.lock_check():
                     break
-                if now-self.pong > 2:
+                if now-self.pong >= VIEW_TIMEOUT:
+                    self.timed_out = True
                     break
                 b = self.voice.tick()
                 self.send(type="tick",beacon=b,mode=("blackhole" if self.voice.mode=="mobile" else self.voice.mode),press=self.voice.id,
                           peak=self.voice.peak,count=self.voice.packets,
-                          skydive=bool(self.skydive), mic=self.voice.mode)
+                          skydive=bool(self.skydive), mic=self.voice.mode, clicks=bool(self.click))
                 self.voice.peak = 0
                 await asyncio.sleep(.12)
         except Exception as exc:
@@ -111,6 +131,10 @@ class SocketSession(Session):
         self.keysince = 0.0
 
     def send(self, **payload):
+        if payload.get("type")=="tick" and not self.outbox.empty():
+            # The next heartbeat will carry current state. A blocked TCP writer
+            # must not accumulate a queue of stale ticks and evict the viewer.
+            return
         if self.outbox.full():
             self.end()
         else:
@@ -170,18 +194,22 @@ class SocketSession(Session):
                 t.cancel()
             await asyncio.gather(*tasks,return_exceptions=True)
             if self.lock_notice is not None:
-                await close_locked(self.ws, self.lock_notice)
+                await close_locked(self.ws, self.lock_notice, self.tailnet_ip)
+            elif self.timed_out:
+                await self.ws.close(code=4002, message=b"Viewer heartbeat timeout")
             else:
                 await self.ws.close()
 
 
-async def close_locked(ws, tailnet):
+async def close_locked(ws, tailnet, tailnet_ip=None):
     if ws.closed:
         return
     sharing = await asyncio.to_thread(mac_session.sharing_enabled)
     try:
-        await asyncio.wait_for(ws.send_json({"type": "locked", "sharing": sharing,
-                                            "tailnet": bool(tailnet)}), 1)
+        status = {"type":"locked","sharing":sharing,"tailnet":bool(tailnet)}
+        if tailnet and sharing and tailnet_ip:
+            status["tailnetIPv4"] = tailnet_ip
+        await asyncio.wait_for(ws.send_json(status),1)
     except (ConnectionError, TimeoutError):
         pass
     finally:
@@ -208,10 +236,12 @@ class Host:
         self.locked = True
         self.last_probe = 0.
         self.tailnet = bool(getattr(options, "tailnet", False))
+        self.tailnet_ip = getattr(options,"tailnet_ip",None)
         self.auth = Auth(Devices(getattr(options,"state_dir",HOME)))
         self.session=self.device=None
         self.problem = None
         self.action_handler = None
+        self.click_handler = None
         self.done=asyncio.Event()
         self.check_lock(force=True)
 
@@ -259,7 +289,7 @@ class Host:
                 await ws.close(code=1008)
                 return ws
             await ws.send_json(dict(type="ready"))
-            await close_locked(ws, self.tailnet)
+            await close_locked(ws, self.tailnet, self.tailnet_ip)
             return ws
         if self.session or self.done.is_set():
             await ws.close(code=1013)
@@ -273,12 +303,16 @@ class Host:
             self.auth.commit(pub,method)
             self.device=pub
             session.lock_check=self.check_lock
+            session.tailnet_ip=self.tailnet_ip
             session.skydive=self.action_handler
+            session.click=self.click_handler
             self.session=session
             await ws.send_json(dict(type="ready"))
             print("设备验证通过，已开始串流。",flush=True)
             self.check_lock(force=True)
             await session.stream()
+            if session.timed_out:
+                self.problem="手机连接超时。网络较慢时，在设置里选「1280 · 省流」后重启主机。"
         except Exception as exc:
             if not isinstance(exc, (ConnectionError, asyncio.CancelledError)):
                 self.problem="未能传输画面或音频，请检查录屏权限、显示器及音频设备。"
@@ -309,12 +343,49 @@ class Host:
                 break
             await asyncio.sleep(.15 if self.session else .4)
 
+def tailscale_cli():
+    # The macOS app dispatches to its CLI only with an absolute argv[0].
+    return shutil.which("tailscale") or "tailscale"
+
+
 async def tailscale(*args):
-    p = await asyncio.create_subprocess_exec("tailscale",*args,stdout=asyncio.subprocess.PIPE)
+    p = await asyncio.create_subprocess_exec(tailscale_cli(),*args,stdout=asyncio.subprocess.PIPE)
     out,_ = await p.communicate()
     if p.returncode:
         raise RuntimeError("Tailscale 未连接")
     return json.loads(out)
+
+
+async def start_proxy(port, localport):
+    # The macOS CLI may be a shell wrapper. Own both it and the actual
+    # foreground server, never the existing Tailscale daemon or other routes.
+    return await asyncio.create_subprocess_exec(
+        tailscale_cli(), "serve", f"--https={port}", f"http://127.0.0.1:{localport}",
+        start_new_session=True, stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL)
+
+
+async def stop_proxy(proxy):
+    if os.name != "posix":
+        if proxy.returncode is None:
+            proxy.terminate()
+        await proxy.wait()
+        return
+    # Wait for the child too. The wrapper can disappear before the child
+    # releases its HTTPS listener, racing the next Start button press.
+    try:
+        os.killpg(proxy.pid, signal.SIGTERM)
+        for _ in range(40):
+            await asyncio.sleep(.025)
+            os.killpg(proxy.pid, 0)
+        os.killpg(proxy.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    await proxy.wait()
+
+
+def port_occupied(config, port):
+    routes = [config, *(config.get("Foreground") or {}).values()]
+    return any(str(port) in (route.get("TCP") or {}) for route in routes)
 
 
 async def run(options, controller=None):
@@ -337,9 +408,13 @@ async def run(options, controller=None):
     if options.tailnet:
         state = await tailscale("status","--json")
         domains = state.get("CertDomains")
-        occupied = (await tailscale("serve","status","--json")).get("TCP") or {}
-        if not domains or state["BackendState"]!="Running" or str(port) in occupied:
-            raise RuntimeError("需要可用的 Tailscale HTTPS 和空闲端口")
+        # Bind the separate desktop connection to this verified HTTPS peer.
+        options.tailnet_ip=next((ip for ip in state.get("Self",{}).get("TailscaleIPs",[])
+                                 if ip.startswith("100.") and ":" not in ip),None)
+        if not domains or state["BackendState"] != "Running":
+            raise RuntimeError("请先连接 Tailscale 并启用 HTTPS。")
+        if port_occupied(await tailscale("serve","status","--json"), port):
+            raise RuntimeError(f"Tailscale 的 {port} 端口正在使用。请确认没有重复启动主机。")
         options.owner = state["User"][str(state["Self"]["UserID"])]["LoginName"]
         if not options.owner:
             raise RuntimeError("无法验证 Tailscale 设备所有者")
@@ -370,9 +445,7 @@ async def run(options, controller=None):
         await site.start()
         if options.tailnet:
             localport = runner.addresses[0][1]
-            proxy = await asyncio.create_subprocess_exec(
-                "tailscale","serve",f"--https={port}",f"http://127.0.0.1:{localport}",
-                stdin=asyncio.subprocess.DEVNULL,stdout=asyncio.subprocess.DEVNULL)
+            proxy = await start_proxy(port, localport)
             await asyncio.sleep(1)
             if proxy.returncode is not None:
                 raise RuntimeError("临时 Tailscale HTTPS 服务启动失败")
@@ -395,7 +468,6 @@ async def run(options, controller=None):
             qr.print_ascii(invert=True)
             print(url,flush=True)
         elif options.pair_file:
-            import os
             with os.fdopen(os.open(options.pair_file,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"w") as f:
                 f.write(url)
         else:
@@ -405,9 +477,8 @@ async def run(options, controller=None):
         host.done.set()
         if host.session:
             host.session.end()
-        if proxy and proxy.returncode is None:
-            proxy.terminate()
-            await proxy.wait()
+        if proxy:
+            await stop_proxy(proxy)
         await runner.cleanup()
         print("主机已退出。")
 

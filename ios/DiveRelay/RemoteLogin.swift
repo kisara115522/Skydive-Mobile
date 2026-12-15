@@ -3,6 +3,7 @@ import Foundation
 /// Information only. All destinations come from an already paired device in
 /// the local Keychain. No URL, account or credentials are accepted on the wire.
 struct MacLock: Equatable {
+    let peer: String?
     let sharing: Bool?
     let tailnet: Bool?
 
@@ -11,6 +12,7 @@ struct MacLock: Equatable {
             guard let v = value as? NSNumber, CFGetTypeID(v) == CFBooleanGetTypeID() else { return nil }
             return v.boolValue
         }
+        peer = fields["tailnetIPv4"] as? String
         sharing = boolean(fields["sharing"])
         tailnet = boolean(fields["tailnet"])
     }

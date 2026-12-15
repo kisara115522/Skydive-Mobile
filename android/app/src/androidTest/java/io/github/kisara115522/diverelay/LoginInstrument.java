@@ -1,0 +1,219 @@
+package io.github.kisara115522.diverelay;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.util.Base64;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+/** Runs only in the test APK. A memory-only transport, no sockets, real accounts or clipboard. */
+public final class LoginInstrument extends Instrumentation {
+    private final LinkedBlockingQueue<String> replies=new LinkedBlockingQueue<>();
+    private LoginCanvas canvas;
+    private MainActivity app;
+    private boolean player;
+    @Override public void onCreate(Bundle b){super.onCreate(b);player=b!=null && "true".equals(b.getString("player"));start();}
+    private void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    private void send(String raw){runOnMainSync(()->canvas.deliver(raw));}
+    private void send(byte[] bytes){send("data:"+Base64.encodeToString(bytes,Base64.NO_WRAP));}
+    private String read() throws Exception {
+        String value=replies.poll(8,TimeUnit.SECONDS);
+        check(value!=null,"message timeout");
+        return value;
+    }
+    private String eval(String js) throws Exception {
+        LinkedBlockingQueue<String> result=new LinkedBlockingQueue<>();
+        runOnMainSync(()->canvas.evaluateJavascript(js,result::add));
+        return result.poll(4,TimeUnit.SECONDS);
+    }
+    private void load(String version) throws Exception {
+        replies.clear();
+        runOnMainSync(()->{
+            canvas=new LoginCanvas(app,replies::add);
+            app.root.addView(canvas,-1,-1);
+            canvas.setWebChromeClient(new android.webkit.WebChromeClient(){
+                @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage msg){
+                    if (msg.messageLevel()==android.webkit.ConsoleMessage.MessageLevel.ERROR)
+                        replies.add("ERROR "+msg.message().substring(0,Math.min(120,msg.message().length())));
+                    return true;
+                }
+            });
+            try {canvas.load();} catch(Exception ignored){replies.add("loadError");}
+        });
+        String boot=read();
+        check("ready".equals(boot),"offline bootstrap "+boot+" "+eval("[isSecureContext,document.readyState,typeof window.SkyVNC,location.origin,document.URL,document.title]"));
+        check("true".equals(eval("window.isSecureContext && !!crypto.subtle")),"WebCrypto unavailable");
+        send("open");
+        check("next".equals(read()),"initial receive");
+        send(version.getBytes(StandardCharsets.US_ASCII));
+        check(read().equals("data:UkZCIDAwMy4wMDgK"),"version response");
+        check("next".equals(read()),"read security list");
+    }
+    private void dispose(){
+        runOnMainSync(()->{
+            if(canvas!=null) {app.root.removeView(canvas);canvas.dispose();canvas=null;}
+        });
+    }
+    private void waitFor(String kind) throws Exception {
+        for(int i=0;i<24;i++){
+            String value=read();
+            if(value.equals(kind))return;
+            check(value.startsWith("data:") || value.equals("next"),"unexpected viewer transition");
+        }
+        throw new AssertionError("expected "+kind);
+    }
+
+    private void syntheticDesktop() throws Exception {
+        // Memory-only test fixture. The peer discards all output, there is no
+        // network connection, real account, or password validation.
+        java.security.KeyPairGenerator g=java.security.KeyPairGenerator.getInstance("DH");
+        g.initialize(1024);
+        var pub=(javax.crypto.interfaces.DHPublicKey)g.generateKeyPair().getPublic();
+        var params=pub.getParams();
+        java.nio.ByteBuffer fixture=java.nio.ByteBuffer.allocate(260);
+        fixture.putShort(params.getG().shortValue()).putShort((short)128);
+        for(var n:new java.math.BigInteger[]{params.getP(),pub.getY()}){
+            byte[] b=n.toByteArray();
+            int size=Math.min(128,b.length);
+            fixture.position(fixture.position()+128-size);
+            fixture.put(b,b.length-size,size);
+        }
+        send(fixture.array());
+        waitFor("next");
+        check("true".equals(eval("document.getElementById('account').value='sample';"+
+            "document.getElementById('pass').value='test-only';"+
+            "document.getElementById('submit').click(); document.getElementById('pass').value===''")),
+            "form was not cleared");
+        check(read().startsWith("data:"),"expected library output");
+        send(new byte[4]);
+        waitFor("next");
+        byte[] name="Synthetic".getBytes(StandardCharsets.US_ASCII);
+        java.nio.ByteBuffer init=java.nio.ByteBuffer.allocate(24+name.length);
+        init.putShort((short)16).putShort((short)16).putInt(0x20180001);
+        init.putShort((short)255).putShort((short)255).putShort((short)255);
+        init.put(new byte[]{16,8,0,0,0,0}).putInt(name.length).put(name);
+        send(init.array());
+        waitFor("authenticated");
+        waitFor("next");
+        check("true".equals(eval("!document.getElementById('desktop').hidden")),"desktop not visible");
+        waitFor("resume");
+        send("show");
+        check(read().startsWith("data:"),"no repaint after failed handoff");
+        eval("document.getElementById('resume').click()");
+        waitFor("resume");
+        send("hide");
+    }
+    private void verify() throws Exception {
+        for (byte type:new byte[]{1,2}) {
+            load("RFB 003.008\n");
+            send(new byte[]{1,type});
+            check("unsupported".equals(read()),"weak security was accepted");
+            dispose();
+        }
+        load("RFB 003.008\n");
+        send(new byte[]{3,1,2,30});
+        check("data:Hg==".equals(read()),"Apple authentication not selected after legacy offers");
+        dispose();
+        load("RFB 003.889\n");
+        send(new byte[]{4,30,33,36,35});
+        check("data:Hg==".equals(read()),"Apple authentication not selected");
+        check("next".equals(read()),"client stopped");
+        check("true".equals(eval("!document.getElementById('login').hidden && document.getElementById('pass').type==='password'")),
+            "missing local account prompt");
+        check(replies.poll(250,TimeUnit.MILLISECONDS)==null,"sent without confirmation");
+        syntheticDesktop();
+        send("close");
+        check("closed".equals(read()),"explicit close");
+        dispose();
+    }
+    private void awaitUi(java.util.function.BooleanSupplier done,String message) throws Exception {
+        for(int n=0;n<100;n++){
+            boolean[] passed={false};
+            runOnMainSync(()->passed[0]=done.getAsBoolean());
+            if(passed[0])return;
+            Thread.sleep(100);
+        }
+        throw new AssertionError(message);
+    }
+    // Test-only loopback fixture, in a disposable emulator with no user pairing.
+    private void verifyPlayer() throws Exception {
+        check(android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk"),"emulator only");
+        if("http://127.0.0.1:18861".equals(Pairing.saved(app)))
+            runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
+        check(Pairing.saved(app).isEmpty(),"use a fresh emulator without a saved host");
+        try(var file=app.getAssets().open("guide/steps.json");
+            var scanner=new java.util.Scanner(file,"UTF-8")){
+            var steps=new org.json.JSONArray(scanner.useDelimiter("\\A").next());
+            check(steps.length()==9,"offline guide");
+            for(int i=0;i<steps.length();i++){
+                String name=steps.getJSONObject(i).getString("image");
+                try(var image=app.getAssets().open("guide/"+name+".png")){
+                    var bounds=new android.graphics.BitmapFactory.Options();
+                    bounds.inJustDecodeBounds=true;
+                    android.graphics.BitmapFactory.decodeStream(image,null,bounds);
+                    check(bounds.outWidth>0 && bounds.outHeight>0,"guide picture "+name);
+                }
+            }
+        }
+        String code="/#"+"x".repeat(32);
+        android.view.View landing=app.landing;
+        runOnMainSync(()->app.connect("http://127.0.0.1:18862"+code));
+        awaitUi(()->!app.connecting && app.link==null,"offline timeout");
+        check(app.landing==landing && landing.isShown() && !app.live,"offline player flash");
+        runOnMainSync(()->app.connect("http://127.0.0.1:18861"+code));
+        awaitUi(()->app.live && app.talk.isEnabled(),"no decoded frame");
+        runOnMainSync(()->app.rotate.performClick());
+        awaitUi(()->app.floating && !app.chrome && app.talk.isShown() && !app.top.isShown()
+            && !app.bottom.isShown() && app.talk.getWidth()>0,"landscape controls");
+        check(Math.abs(app.talk.getX()+app.talk.getWidth()/2f-app.root.getWidth()/2f)<3,"horizontal center");
+        int gap=app.root.getHeight()-app.talk.getBottom();
+        check(gap>=app.dp(16) && gap<=app.dp(80),"bottom safe area");
+        runOnMainSync(()->app.bars(true,false));
+        awaitUi(()->app.bottom.isShown() && (app.bottom.getRight()<app.talk.getLeft()
+            || app.bottom.getBottom()<app.talk.getTop()),"toolbar covers talk");
+        runOnMainSync(()->app.bars(false,false));
+        awaitUi(()->app.talk.isShown() && !app.chrome,"talk hidden with HUD");
+        var original=app.surface;
+        runOnMainSync(()->app.link.fail("网络超时"));
+        awaitUi(()->app.offline!=null && app.reconnectButton.isShown(),"missing reconnect");
+        check(app.wide() && app.link==null && app.heldPress==0 && !app.controlling
+            && app.surface==original && original.isShown() && !app.landing.isShown(),"player lost on interruption");
+        runOnMainSync(()->app.reconnectButton.performClick());
+        awaitUi(()->app.offline==null && app.live && app.talk.isEnabled(),"in-place resume");
+        check(app.wide() && app.surface==original && app.floating,"landscape lost after retry");
+        runOnMainSync(()->app.link.fail("网络超时"));
+        awaitUi(()->app.offline!=null && app.returnHome.isShown(),"second interruption");
+        runOnMainSync(()->app.returnHome.performClick());
+        awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"exit frozen player");
+        runOnMainSync(()->app.connect(null));
+        awaitUi(()->app.live,"resume from home");
+        runOnMainSync(()->app.disconnect("test"));
+        awaitUi(()->!app.live && !app.wide() && app.landing.isShown(),"portrait after disconnect");
+        runOnMainSync(()->{Pairing.forget(app);app.showHome("");});
+        check(Pairing.prefs(app).edit().commit(),"wait for test pairing cleanup");
+    }
+    @Override public void onStart(){
+        Bundle result=new Bundle();
+        try {
+            Intent start=new Intent(getTargetContext(),MainActivity.class);
+            start.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            app=(MainActivity)startActivitySync(start);
+            if(player){
+                verifyPlayer();
+                result.putString("player","PASS offline, first frame, landscape talk, freeze, manual retry, exit, portrait home");
+                finish(Activity.RESULT_OK,result);
+                return;
+            }
+            verify();
+            result.putString("login","PASS offline page, ARD-only, explicit consent, simulated desktop, display handoff, teardown");
+            finish(Activity.RESULT_OK,result);
+        }catch(Throwable t){
+            dispose();
+            result.putString("login","FAIL "+(t instanceof AssertionError?t.getMessage():t.getClass().getSimpleName()));
+            finish(Activity.RESULT_CANCELED,result);
+        }
+    }
+}

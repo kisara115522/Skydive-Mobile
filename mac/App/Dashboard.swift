@@ -7,7 +7,7 @@ private let coral=Color(red:1,green:0.64,blue:0.55)
 private let card=Color.white.opacity(0.055)
 private let secondary=Color(red:0.66,green:0.72,blue:0.74)
 
-private struct ActionStyle:ButtonStyle {
+struct ActionStyle:ButtonStyle {
     var primary=false
     var destructive=false
     @Environment(\.isEnabled) var enabled
@@ -22,10 +22,17 @@ private struct ActionStyle:ButtonStyle {
 
 struct Dashboard:View {
     @ObservedObject var model: HostModel
-    @State private var page=0
+    @State private var page:Int
+    @AppStorage("setupStep") private var setupStep=0
     @State private var revoke:String?
     @State private var copied=false
     @State private var confirmStop=false
+    init(model:HostModel, page:Int?=nil) {
+        self.model=model
+        let defaults=UserDefaults.standard
+        let first=defaults.object(forKey:"resume")==nil && !defaults.bool(forKey:"setupSeen")
+        _page=State(initialValue:page ?? PermissionReturn.pending()?.page ?? (first || defaults.bool(forKey:"setupOpen") ? 4:0))
+    }
     private var status:String {
         switch model.phase {
         case .stopped:return "未启动"
@@ -47,6 +54,14 @@ struct Dashboard:View {
             }
             if !model.pairLink.isEmpty {
                 pairing
+            } else if page==4 {
+                SetupGuide(model:model,step:$setupStep,leave:{destination in
+                    UserDefaults.standard.set(true,forKey:"setupSeen")
+                    UserDefaults.standard.set(false,forKey:"setupOpen")
+                    page=destination
+                },stop:{
+                    if model.usingMic {confirmStop=true} else {model.stop()}
+                })
             } else {
                 Picker("",selection:$page) {
                     Text("主机").tag(0)
@@ -76,7 +91,12 @@ struct Dashboard:View {
                 HStack(spacing:12) {
                     Label(model.network=="tailnet" ? "Tailscale 私网":"局域网",systemImage:"lock.shield")
                     Spacer()
-                    Button("退出应用") { NSApp.terminate(nil) }.buttonStyle(.plain)
+                    Button("新手引导") {
+                        model.refresh()
+                        UserDefaults.standard.set(true,forKey:"setupOpen")
+                        page=4
+                    }.buttonStyle(.plain).foregroundStyle(mint)
+                    Button("退出应用") { PermissionReturn.clear(); NSApp.terminate(nil) }.buttonStyle(.plain)
                 }.font(.caption).foregroundStyle(secondary)
             }
         }.padding(.horizontal,24).padding(.vertical,22)
@@ -84,6 +104,8 @@ struct Dashboard:View {
         .background(Color(red:0.044,green:0.065,blue:0.077))
         .preferredColorScheme(.dark).tint(mint)
         .animation(.easeOut(duration:0.17),value:page)
+        .onAppear { model.visiblePage=page }
+        .onChange(of:page) { _,newPage in model.visiblePage=newPage }
         .alert("撤销配对？",isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
             Button("撤销",role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
             Button("取消",role:.cancel){}
@@ -150,7 +172,7 @@ struct Dashboard:View {
         }.disabled(model.started).padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
         if model.mode=="mobile" {
             if !model.hasMic {
-                Text("未检测到 Skydive Mobile Mic。请通过完整安装包装入驱动，重启 Mac 后再试。").foregroundStyle(coral)
+                DriverHelp(model:model)
             } else if !model.usingMic {
                 Button("将 Mac 声音输入切换到手机") {model.changeInput()}.buttonStyle(ActionStyle())
             } else {
@@ -173,7 +195,7 @@ struct Dashboard:View {
     private var pairing:some View {
         VStack(spacing:15) {
             Text("配对新手机").font(.title2.bold())
-            Text("用 Skydive Mobile 扫描，仅限你自己的手机。").foregroundStyle(secondary)
+            Text("手机打开 Skydive Mobile，点「扫描配对码」。").foregroundStyle(secondary)
             if let image=Self.qr(model.pairLink) {
                 Image(nsImage:image).interpolation(.none).resizable().frame(width:240,height:240)
                     .padding(22).background(.white,in:RoundedRectangle(cornerRadius:18))
@@ -245,7 +267,7 @@ struct Dashboard:View {
                 Label(model.sharingDetected ? "检测到系统屏幕共享服务" : model.checkedSharing ? "未检测到系统屏幕共享" : "正在检查系统服务",
                       systemImage:model.sharingDetected ? "checkmark.circle" : "exclamationmark.circle")
                     .foregroundStyle(model.sharingDetected ? mint:coral)
-                Text("在系统设置的「通用 → 共享」中打开屏幕共享，访问范围选「仅这些用户」，只添加自己的 Mac 账号。不要开启通用 VNC 密码或公网端口转发。")
+                Text("在系统设置的「通用 → 共享」中打开屏幕共享，访问范围选「仅这些用户」，只添加自己的 Mac 账号。保留 Mac 账户认证，使用 Tailscale 私网连接。")
                     .font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
                 HStack {
                     Button("打开共享设置"){model.openSharingSettings()}.buttonStyle(ActionStyle(primary:true))
@@ -253,9 +275,9 @@ struct Dashboard:View {
                 }
             }.padding(15).background(card,in:RoundedRectangle(cornerRadius:15))
             Text("出门前验证一次").font(.headline)
-            Text("1. 在两端登录 Tailscale，将手机与这台 Mac 配对。\n\n2. 在手机的可信远程桌面应用中用 Mac 用户认证连接此 Mac，选择当前用户的桌面。\n\n3. 锁屏后用蜂窝网络测试登录，返回 Skydive Mobile 确认画面恢复。")
+            Text("1. 两端登录同一 Tailscale 账号，选择「外出 · Tailscale」配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 点「检查并切回高清」。也可以先用其他查看器登录，再回来重连。")
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
-            Text("共享设置可能让其他网络也能访问 Mac，请按需限制网络。服务存在不代表已通过远程登录测试。")
+            Text("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。")
                 .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
         }
     }
@@ -264,7 +286,8 @@ struct Dashboard:View {
         VStack(alignment:.leading,spacing:14){
             Toggle("登录时启动",isOn:Binding(get:{model.login},set:model.setLogin))
             Toggle("主机启动时打开 Skydive",isOn:$model.launchSky)
-            Toggle("允许已配对手机唤起 Skydive 和操作监听按钮",isOn:$model.allowActions)
+            Toggle("允许已配对手机打开 Skydive 和发送语音快捷键",isOn:$model.allowActions)
+            Toggle("允许已配对手机点击共享屏幕（需要辅助功能）",isOn:$model.allowClicks)
             Toggle("手机麦克风模式下自动切换 Mac 输入",isOn:$model.switchMic).disabled(model.started)
             Divider()
             choice("串流宽度") {
@@ -279,7 +302,7 @@ struct Dashboard:View {
             choice(model.readyForScreen ? "屏幕录制已允许":"未允许屏幕录制") {
                 Button("系统设置"){model.privacy("ScreenCapture")}
             }
-            choice(model.access ? "辅助功能已允许":"辅助功能 · 监听按钮需要") {
+            choice(model.access ? "辅助功能已允许":"辅助功能 · 快捷键和点击需要") {
                 Button("系统设置"){model.privacy("Accessibility")}
             }
             choice(model.hasMic ? "已安装 Skydive Mobile Mic":"未检测到手机麦克风") {

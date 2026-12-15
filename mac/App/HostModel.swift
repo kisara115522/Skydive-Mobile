@@ -26,6 +26,13 @@ final class HostModel: ObservableObject {
     @Published var launchSky=false {didSet { defaults.set(launchSky,forKey:"launchSky") }}
     @Published var switchMic=false {didSet { defaults.set(switchMic,forKey:"switchMic") }}
     @Published var allowActions=true {didSet { defaults.set(allowActions,forKey:"allowActions") }}
+    @Published var allowClicks=false {
+        didSet {
+            defaults.set(allowClicks,forKey:"allowClicks")
+            if online { send(allowClicks ? "clicks-on":"clicks-off") }
+        }
+    }
+    private var sharedDisplay:CGDirectDisplayID = 0
     @Published var screens = [String:String]()
     private let defaults=UserDefaults.standard
     private var child: Process?
@@ -37,6 +44,12 @@ final class HostModel: ObservableObject {
     @Published private(set) var sharingDetected=false
     @Published private(set) var checkedSharing=false
     private var asleep=false
+    var visiblePage=0 {
+        didSet {
+            if let request=PermissionReturn.pending(), request.page != visiblePage {PermissionReturn.clear()}
+        }
+    }
+    var awaitingPermission: ((PermissionReturn.Kind)->Void)?
     var statusChanged: ((String)->Void)?
     var onStopped: (() -> Void)?
     var started: Bool {phase != .stopped}
@@ -51,6 +64,7 @@ final class HostModel: ObservableObject {
         if let value=d.string(forKey:"network"){network=value}
         launchSky=d.bool(forKey:"launchSky")
         switchMic=d.bool(forKey:"switchMic")
+        allowClicks=d.bool(forKey:"allowClicks")
         allowActions=d.object(forKey:"allowActions") as? Bool ?? true
         refresh()
     }
@@ -89,8 +103,13 @@ final class HostModel: ObservableObject {
     }
 
     func openSharingSettings() {
-        if let url=URL(string:"x-apple.systempreferences:com.apple.Sharing-Settings.extension") {
-            NSWorkspace.shared.open(url)
+        openSettings("com.apple.Sharing-Settings.extension",path:"通用 → 共享")
+    }
+
+    func openSettings(_ pane:String,path:String) {
+        guard let url=URL(string:"x-apple.systempreferences:"+pane), NSWorkspace.shared.open(url) else {
+            error="打开系统设置，选择「"+path+"」。"
+            return
         }
     }
 
@@ -155,12 +174,13 @@ final class HostModel: ObservableObject {
         error="";note=""
         guard !asleep else {error="请先唤醒这台 Mac。";return}
         guard readyForScreen else {error="请先允许屏幕录制，并按系统提示重新打开应用。";return}
-        guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请安装驱动并重启，或选择仅测音。";return}
+        guard mode != "mobile" || hasMic else {error="未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。";return}
         guard currentScreen=="main" || screens[currentScreen] != nil else {error="所选显示器已断开，请重新选择。";return}
         let process=Process()
         process.executableURL=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RelayHost.app/Contents/MacOS/RelayHost")
         let bitrate=width>=2560 ? 20 : width==1280 ? 6 : 12
-        process.arguments=["--"+network,"--display",currentScreen,"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
+        sharedDisplay=UInt32(currentScreen) ?? CGMainDisplayID()
+        process.arguments=["--"+network,"--display",String(sharedDisplay),"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
         let env=ProcessInfo.processInfo.environment
         process.environment=["HOME":NSHomeDirectory(),"LANG":"en_US.UTF-8","TMPDIR":NSTemporaryDirectory(),
             "PATH":"/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:/Applications/Tailscale.app/Contents/MacOS",
@@ -196,7 +216,8 @@ final class HostModel: ObservableObject {
         Task {
             try? await Task.sleep(nanoseconds:15_000_000_000)
             guard id==startingID && phase == .starting else{return}
-            self.error="主机启动超时。请检查 Tailscale 和 HTTPS 设置。"
+            self.error=network=="tailnet" ? "主机启动超时。请检查 Tailscale 和 HTTPS 设置。" :
+                "主机启动超时。请检查本地网络权限和 8443 端口。"
             stop()
         }
     }
@@ -208,6 +229,7 @@ final class HostModel: ObservableObject {
         switch event {
         case "ready":
             phase = .waiting
+            if allowClicks { send("clicks-on") }
             defaults.set(true,forKey:"resume")
             locked=m["locked"] as? Bool ?? true
             if !locked && mode=="mobile" && switchMic {changeInput()}
@@ -222,6 +244,7 @@ final class HostModel: ObservableObject {
             speaking=m["speaking"] as? Bool ?? false
             streaming=m["streaming"] as? Bool ?? false
             if let problem=m["error"] as? String,!problem.isEmpty {error=problem}
+            else if streaming && error.hasPrefix("手机连接超时") {error=""}
             phase=active.isEmpty ? .waiting : .connected
             if !active.isEmpty {pairLink=""}
             statusChanged?(speaking ? "talk" : active.isEmpty ? "waiting":"connected")
@@ -231,6 +254,15 @@ final class HostModel: ObservableObject {
             expires=Date().addingTimeInterval(300)
         case "expired": pairLink=""
         case "failure": error=m["error"] as? String ?? "启动失败。"
+        case "click":
+            guard allowClicks, online, streaming, !active.isEmpty, !locked, !asleep,
+                  m["device"] as? String == active,
+                  let sent=m["timestamp"] as? Double,
+                  (0...0.35).contains(Date().timeIntervalSince1970-sent),
+                  let x=m["x"] as? Double, let y=m["y"] as? Double else {return}
+            if !DesktopClick.send(on:sharedDisplay,x:x,y:y) {
+                error="无法点击桌面，请检查显示器和辅助功能授权。"
+            }
         case "skydive":
             guard let action=m["action"] as? String,let request=m["request"] as? String else{return}
             perform(action,request:request)
@@ -247,23 +279,31 @@ final class HostModel: ObservableObject {
                let line=String(data:bytes,encoding:.utf8) {send(line)}
         }
         guard !locked && !asleep else {respond((false,"Mac 已锁定，请先完成系统登录。"));return}
-        if request != nil && (!allowActions || !streaming || active.isEmpty || !online) {
-            respond((false,"Mac 未允许操作，或画面还未就绪。"));return
+        if request != nil {
+            guard allowActions else {respond((false,"请在 Mac 主机「设置」允许手机使用 Skydive 快捷键。"));return}
+            guard online,streaming,!active.isEmpty else {respond((false,"等待手机出现 Mac 画面后再试。"));return}
         }
-        guard !commandBusy else {respond((false,"请等待上一项操作结束。"));return}
-        if action=="listen" && (mode != "mobile" || AudioDevices.current != AudioDevices.micUID) {
-            respond((false,"请先在 Mac 启用并选择 Skydive Mobile Mic，避免录到环境声。"));return
+        guard !commandBusy else {respond((false,"正在打开 Skydive，请稍候。"));return}
+        if let shortcut=VoiceShortcut(action:action) {
+            // Always allow the user to stop even after the input or audio mode changes.
+            if shortcut == .listen {
+                guard mode=="mobile" else {
+                    respond((false,"在 Mac 停止主机，选择「手机麦克风」后再启动主机。"));return
+                }
+                guard AudioDevices.current==AudioDevices.micUID else {
+                    respond((false,"在 Mac 主机点「将 Mac 声音输入切换到手机」。"));return
+                }
+            }
+            respond(Sky.sendVoiceShortcut(shortcut))
+            return
         }
+        guard action=="open" else {respond((false,"请更新手机和 Mac 上的 Skydive Mobile。"));return}
         commandBusy=true
         Task {
             defer {commandBusy=false}
             if locked || asleep {return}
             if request != nil && (startingID != id || !online || active != device || !allowActions) {return}
-            switch action {
-            case "open": respond(await Sky.launch())
-            case "listen","end": respond(await Sky.voice(start:action=="listen"))
-            default: respond((false,"不支持此操作。"))
-            }
+            respond(await Sky.launch())
         }
     }
 
@@ -302,12 +342,17 @@ final class HostModel: ObservableObject {
     }
 
     func privacy(_ anchor:String) {
-        if let url=URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_"+anchor){
-            NSWorkspace.shared.open(url)
-        }
+        if anchor=="ScreenCapture" && !readyForScreen {awaitingPermission?(.screen)}
+        if anchor=="Accessibility" && !access {awaitingPermission?(.accessibility)}
+        if anchor=="LocalNetwork" {awaitingPermission?(.localNetwork)}
+        openSettings("com.apple.preference.security?Privacy_"+anchor,path:"隐私与安全性")
     }
     func askScreen() {
-        if !readyForScreen && !CGRequestScreenCaptureAccess() {privacy("ScreenCapture")}
+        guard !readyForScreen else {return}
+        awaitingPermission?(.screen)
+        if !CGRequestScreenCaptureAccess() {
+            openSettings("com.apple.preference.security?Privacy_ScreenCapture",path:"隐私与安全性 → 屏幕与系统音频录制")
+        }
         refresh()
     }
 }

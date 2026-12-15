@@ -44,6 +44,26 @@ enum AudioDevices {
     }
 }
 
+enum DesktopClick {
+    static func point(in bounds:CGRect, x:Double, y:Double) -> CGPoint? {
+        guard !bounds.isEmpty, (0...1).contains(x), (0...1).contains(y) else {return nil}
+        return CGPoint(x:min(bounds.maxX-1,bounds.minX+x*bounds.width),
+                       y:min(bounds.maxY-1,bounds.minY+y*bounds.height))
+    }
+
+    static func send(on display:CGDirectDisplayID,x:Double,y:Double) -> Bool {
+        guard CGDisplayIsActive(display) != 0, AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+              let point=point(in:CGDisplayBounds(display),x:x,y:y),
+              let down=CGEvent(mouseEventSource:nil,mouseType:.leftMouseDown,mouseCursorPosition:point,mouseButton:.left),
+              let up=CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:point,mouseButton:.left)
+              else {return false}
+        down.flags=[];up.flags=[]
+        down.post(tap:.cghidEventTap)
+        up.post(tap:.cghidEventTap)
+        return true
+    }
+}
+
 @MainActor
 enum Sky {
     static let bundleID = "com.openai.sky.dive"
@@ -91,7 +111,10 @@ enum Sky {
         config.activates=true
         do {
             let app=try await NSWorkspace.shared.openApplication(at:url,configuration:config)
-            try? await Task.sleep(nanoseconds:500_000_000)
+            for _ in 0..<20 {
+                try? await Task.sleep(nanoseconds:100_000_000)
+                if app.isTerminated || hasWindow(app.processIdentifier) {break}
+            }
             guard !app.isTerminated else {return (false,"Skydive 已退出，请检查 Mac 上的 ChatGPT。")}
             let visible=hasWindow(app.processIdentifier)
             return (visible,visible ? "Skydive 窗口已出现，请确认语音状态。":"Skydive 进程已启动，尚未确认窗口。请查看 Mac 画面。")
@@ -105,58 +128,14 @@ enum Sky {
         } ?? false
     }
 
-    // Only a unique, visible and explicitly labelled button in the signed Skydive app.
-    // Never fall back to global keystrokes or coordinates.
-    private static let startNames = Set(["start voice mode","start voice","start listening",
-        "start voice connection","开始语音","开启语音模式","开始监听","开始语音对话","启动语音模式"])
-    private static let endNames = Set(["end voice connection","end voice mode","end voice",
-        "stop listening","stop voice mode","结束语音连接","结束语音","停止监听","结束语音对话","结束语音模式"])
-    private static func attr(_ el: AXUIElement,_ name: String) -> CFTypeRef? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(el,name as CFString,&value) == .success else {return nil}
-        return value
-    }
-    private static func buttons(_ pid: pid_t) -> [(AXUIElement,Bool)] {
-        let app=AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app,0.18)
-        var nodes=attr(app,kAXWindowsAttribute) as? [AXUIElement] ?? []
-        var results=[(AXUIElement,Bool)]()
-        let until=ProcessInfo.processInfo.systemUptime+1
-        var limit=256
-        while let node=nodes.popLast(),limit>0,ProcessInfo.processInfo.systemUptime<until {
-            limit-=1
-            if (attr(node,kAXRoleAttribute) as? String)==kAXButtonRole,
-               (attr(node,kAXEnabledAttribute) as? Bool)==true {
-                let labels=[kAXTitleAttribute,kAXDescriptionAttribute,kAXHelpAttribute].compactMap {
-                    (attr(node,$0) as? String)?.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
-                }
-                let starts=labels.contains { startNames.contains($0) }
-                let ends=labels.contains { endNames.contains($0) }
-                if starts != ends { results.append((node,starts)) }
-            }
-            if let children=attr(node,kAXChildrenAttribute) as? [AXUIElement] {
-                nodes.append(contentsOf:children.prefix(256))
-            }
+    static func sendVoiceShortcut(_ shortcut: VoiceShortcut) -> (Bool,String) {
+        guard running != nil else {return (false,"请先点「打开 Skydive」，再使用语音快捷键。")}
+        guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
+            return (false,"请在 Mac「隐私与安全性 → 辅助功能」打开 Skydive Mobile。")
         }
-        return results
-    }
-
-    static func voice(start:Bool) async -> (Bool,String) {
-        guard AXIsProcessTrusted() else { return (false,"请先在 Mac 为 Skydive Mobile 开启辅助功能。") }
-        guard let app=running,hasWindow(app.processIdentifier) else { return (false,"请先打开 Skydive 窗口。") }
-        let matches=buttons(app.processIdentifier)
-        guard matches.count==1,let (button,willStart)=matches.first else {
-            return (false,"未找到唯一的语音按钮，未点击。请在 Mac 确认。")
+        guard shortcut.send(post: { $0.post(tap:.cghidEventTap) }) else {
+            return (false,"快捷键发送失败，请在 Mac 上操作。")
         }
-        guard start==willStart else { return (true,start ? "语音按钮显示已开启。":"语音按钮显示已关闭。") }
-        guard AXUIElementPerformAction(button,kAXPressAction as CFString) == .success else {
-            return (false,"Skydive 没有接受语音操作。")
-        }
-        try? await Task.sleep(nanoseconds:550_000_000)
-        let after=buttons(app.processIdentifier)
-        guard after.count==1,after[0].1 != start else {
-            return (false,"已点击，未能确认监听状态。请查看画面，勿重复操作。")
-        }
-        return (true,start ? "Skydive 语音按钮已切换为开启。":"Skydive 语音按钮已切换为关闭。")
+        return (true,shortcut.receipt)
     }
 }

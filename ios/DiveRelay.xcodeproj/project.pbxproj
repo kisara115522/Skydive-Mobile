@@ -7,13 +7,19 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		11723EC1F5FD88121D0072B2 /* DesktopLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D898B75313A4BF42D54D4C /* DesktopLoginTests.swift */; };
 		1C46D198404D072BB76523B8 /* PairingImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D656E5DB23D91EB46E346EB /* PairingImage.swift */; };
 		203FDBE285DEEEAEF98C409B /* Relay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D51BC9D043075810E86FFA /* Relay.swift */; };
+		2073E3E4E13EFEAACD9524CC /* DesktopTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C967FFF59CCC88914761BB7 /* DesktopTransport.swift */; };
 		3A0731C59CE24D42257C0C5D /* Microphone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 907DA0D528C79CC3495080DC /* Microphone.swift */; };
 		4CA50698695737DE4F052228 /* Video.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB5A5373ED6569F2355D8819 /* Video.swift */; };
+		569DD120DA3789A508D89EE3 /* Viewer.html in Resources */ = {isa = PBXBuildFile; fileRef = DFCDFB5654EA6E09AF9604ED /* Viewer.html */; };
 		7167D403F459B4275FA6D3C3 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41623F151AFE29A3AF20CC23 /* App.swift */; };
+		97F116CEEEC251B407D3DAF1 /* guide in Resources */ = {isa = PBXBuildFile; fileRef = 706FD83598A7599C5A8DEE03 /* guide */; };
+		B40ACEA36D2B3B8410902F93 /* SetupGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 388F34FF61B07D12B7D839A0 /* SetupGuide.swift */; };
 		D833C949276D68E58EC07D82 /* RemoteLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */; };
 		E0942E198AF062DE999187DB /* Pairing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */; };
+		E1A21E080B8160218C9B471D /* DesktopViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEAC44BD7D528E6381331857 /* DesktopViewer.swift */; };
 		E99B9CC61EA1ADA01B90A1BA /* RelayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0B055F08F30A4156F7135A8 /* RelayTests.swift */; };
 		F69AEC00390B589A9CAFC469 /* RelayController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */; };
 /* End PBXBuildFile section */
@@ -29,15 +35,21 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		388F34FF61B07D12B7D839A0 /* SetupGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupGuide.swift; sourceTree = "<group>"; };
 		41623F151AFE29A3AF20CC23 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		5C967FFF59CCC88914761BB7 /* DesktopTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTransport.swift; sourceTree = "<group>"; };
 		61D51BC9D043075810E86FFA /* Relay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Relay.swift; sourceTree = "<group>"; };
 		68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pairing.swift; sourceTree = "<group>"; };
 		6D656E5DB23D91EB46E346EB /* PairingImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingImage.swift; sourceTree = "<group>"; };
 		6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayController.swift; sourceTree = "<group>"; };
+		706FD83598A7599C5A8DEE03 /* guide */ = {isa = PBXFileReference; lastKnownFileType = folder; name = guide; path = ../shared/guide; sourceTree = SOURCE_ROOT; };
 		907DA0D528C79CC3495080DC /* Microphone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Microphone.swift; sourceTree = "<group>"; };
+		A7D898B75313A4BF42D54D4C /* DesktopLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopLoginTests.swift; sourceTree = "<group>"; };
 		ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteLogin.swift; sourceTree = "<group>"; };
+		AEAC44BD7D528E6381331857 /* DesktopViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopViewer.swift; sourceTree = "<group>"; };
 		C0B055F08F30A4156F7135A8 /* RelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RelayTests.swift; sourceTree = "<group>"; };
 		D4C55B9EA2A59D7BDEC0B46A /* DiveRelay.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DiveRelay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DFCDFB5654EA6E09AF9604ED /* Viewer.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Viewer.html; sourceTree = "<group>"; };
 		E57998E57EED43C1DCB11D8D /* DiveRelayTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DiveRelayTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E5C89F7F30AD5CEA19F6A56B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		EB5A5373ED6569F2355D8819 /* Video.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
@@ -53,10 +65,29 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
+		9D1DA272EA3EBA1B91797562 /* DiveRelay */ = {
+			isa = PBXGroup;
+			children = (
+				A30B89DDE579576FB61AE96C /* shared */,
+			);
+			name = DiveRelay;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		A30B89DDE579576FB61AE96C /* shared */ = {
+			isa = PBXGroup;
+			children = (
+				706FD83598A7599C5A8DEE03 /* guide */,
+				D5924B7AAABE4B982A5A58EE /* login */,
+			);
+			path = shared;
+			sourceTree = "<group>";
+		};
 		A403380019A08335690099C0 = {
 			isa = PBXGroup;
 			children = (
 				F18D520249FBACB71AC3AFB5 /* DiveRelay */,
+				9D1DA272EA3EBA1B91797562 /* DiveRelay */,
 				D2D3EF4534DAC160AE4D754B /* Tests */,
 				13F71CD7660C68A7678D7912 /* Products */,
 			);
@@ -65,15 +96,26 @@
 		D2D3EF4534DAC160AE4D754B /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				A7D898B75313A4BF42D54D4C /* DesktopLoginTests.swift */,
 				C0B055F08F30A4156F7135A8 /* RelayTests.swift */,
 			);
 			path = Tests;
+			sourceTree = "<group>";
+		};
+		D5924B7AAABE4B982A5A58EE /* login */ = {
+			isa = PBXGroup;
+			children = (
+				DFCDFB5654EA6E09AF9604ED /* Viewer.html */,
+			);
+			path = login;
 			sourceTree = "<group>";
 		};
 		F18D520249FBACB71AC3AFB5 /* DiveRelay */ = {
 			isa = PBXGroup;
 			children = (
 				41623F151AFE29A3AF20CC23 /* App.swift */,
+				5C967FFF59CCC88914761BB7 /* DesktopTransport.swift */,
+				AEAC44BD7D528E6381331857 /* DesktopViewer.swift */,
 				E5C89F7F30AD5CEA19F6A56B /* Info.plist */,
 				907DA0D528C79CC3495080DC /* Microphone.swift */,
 				68E78D42F0E1A2D1B96BAC51 /* Pairing.swift */,
@@ -81,6 +123,7 @@
 				61D51BC9D043075810E86FFA /* Relay.swift */,
 				6E4D0AD00B9FEFEA37B7A502 /* RelayController.swift */,
 				ACD6F0B2826AC04E3120BB75 /* RemoteLogin.swift */,
+				388F34FF61B07D12B7D839A0 /* SetupGuide.swift */,
 				EB5A5373ED6569F2355D8819 /* Video.swift */,
 			);
 			path = DiveRelay;
@@ -112,6 +155,7 @@
 			buildConfigurationList = 51066ECE41A55C8FCB659662 /* Build configuration list for PBXNativeTarget "DiveRelay" */;
 			buildPhases = (
 				F80120A17CD027AB8F9D2E3F /* Sources */,
+				489721E8920BBB26E6AD4A81 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -161,11 +205,24 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		489721E8920BBB26E6AD4A81 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				569DD120DA3789A508D89EE3 /* Viewer.html in Resources */,
+				97F116CEEEC251B407D3DAF1 /* guide in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		66A32C817CC1F0F1A138A2F7 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				11723EC1F5FD88121D0072B2 /* DesktopLoginTests.swift in Sources */,
 				E99B9CC61EA1ADA01B90A1BA /* RelayTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -175,12 +232,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				7167D403F459B4275FA6D3C3 /* App.swift in Sources */,
+				2073E3E4E13EFEAACD9524CC /* DesktopTransport.swift in Sources */,
+				E1A21E080B8160218C9B471D /* DesktopViewer.swift in Sources */,
 				3A0731C59CE24D42257C0C5D /* Microphone.swift in Sources */,
 				E0942E198AF062DE999187DB /* Pairing.swift in Sources */,
 				1C46D198404D072BB76523B8 /* PairingImage.swift in Sources */,
 				203FDBE285DEEEAEF98C409B /* Relay.swift in Sources */,
 				F69AEC00390B589A9CAFC469 /* RelayController.swift in Sources */,
 				D833C949276D68E58EC07D82 /* RemoteLogin.swift in Sources */,
+				B40ACEA36D2B3B8410902F93 /* SetupGuide.swift in Sources */,
 				4CA50698695737DE4F052228 /* Video.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -263,7 +323,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -277,7 +337,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.kisara115522.DiveRelay;
@@ -342,7 +402,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -362,7 +422,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 0.4.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

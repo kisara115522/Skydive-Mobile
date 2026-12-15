@@ -18,11 +18,12 @@ import org.json.JSONObject;
 final class Link extends WebSocketListener implements Decoder.Listener {
     interface UI {
         void size(int w,int h);
+        void firstFrame();
         void status(String mode,int fps,int level,boolean active);
         void finish(String msg);
-        void locked(Boolean sharing,Boolean tailnet);
+        void locked(Boolean sharing,Boolean tailnet,String verified,String peer);
         void rect(double x,double y,double zoom);
-        void audioError();
+        void audioError(int press);
         void skyMessage(String message);
     }
 
@@ -34,16 +35,23 @@ final class Link extends WebSocketListener implements Decoder.Listener {
     private final AtomicInteger frames=new AtomicInteger();
     private final Decoder decoder;
     private volatile WebSocket socket;
-    private volatile int beacon,press;
+    private volatile int beacon;
+    private final TalkPress talk=new TalkPress();
     private volatile boolean closed;
     private volatile String mode="off";
     private volatile long last=now();
     private long fpsTime=now(),lastKey=0;
     private volatile long first=now();
-    private int fps, serial;
+    private int fps;
     private final Pairing pairing;
     private boolean challenged,ready;
-    private volatile boolean control;
+    private volatile boolean control,clicks;
+    boolean hasFrame(){return first==0 && !closed;}
+    boolean canClick(){return clicks && hasFrame();}
+    void click(double x,double y){
+        if(!canClick() || talk.id()!=0 || now()-last>300 || !(x>=0 && x<=1 && y>=0 && y<=1))return;
+        socket.send("{\"type\":\"click\",\"x\":"+x+",\"y\":"+y+",\"beacon\":"+beacon+"}");
+    }
     private volatile long busyUntil=0;
     boolean canControl() { return control && first==0 && !closed; }
     void skydive(String action) {
@@ -63,9 +71,13 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         decoder=new Decoder(surface,this);
         socket=client.newWebSocket(req,this);
         timer.scheduleWithFixedDelay(()->{
-            long gap=now()-last;
-            if (gap>450) release();
-            if (gap>(beacon==0?12000:2200)) fail("连接超时，请确认 Mac 在线");
+            long gap;
+            synchronized(this) {
+                long time=now();
+                gap=time-last;
+                if(talk.expired(time,last)) interruptTalk(talk.id());
+            }
+            if (gap>(beacon==0?12000:5000)) fail("连接超时，请确认 Mac 在线");
         },100,100,TimeUnit.MILLISECONDS);
     }
     @Override public void onOpen(WebSocket ws,Response r) {
@@ -98,14 +110,20 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             switch(type) {
                 case "locked":
                     locked(j.opt("sharing") instanceof Boolean ? j.getBoolean("sharing") : null,
-                           j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null);
+                           j.opt("tailnet") instanceof Boolean ? j.getBoolean("tailnet") : null, j.optString("tailnetIPv4",""));
                     break;
                 case "tick":
-                    last=now();
-                    beacon=j.getInt("beacon");
-                    mode=j.getString("mode");
-                    control=j.optBoolean("skydive",false);
-                    ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+press+"}");
+                    synchronized(this) {
+                        long time=now();
+                        mode=j.getString("mode");
+                        if(talk.expired(time,last) || talk.lost(!mode.equals("off"),j.optInt("press")))
+                            interruptTalk(talk.id());
+                        last=time;
+                        beacon=j.getInt("beacon");
+                        control=j.optBoolean("skydive",false);
+                        clicks=j.optBoolean("clicks",false);
+                        ws.send("{\"type\":\"pong\",\"beacon\":"+beacon+",\"press\":"+talk.id()+"}");
+                    }
                     if (last-fpsTime>=1000) {
                         fps=(int)Math.round(frames.getAndSet(0)*1000.0/(last-fpsTime));
                         fpsTime=last;
@@ -118,7 +136,10 @@ final class Link extends WebSocketListener implements Decoder.Listener {
                     ui.skyMessage(j.optString("message","请查看 Mac 画面"));
                     break;
                 case "gate":
-                    if (press!=0 && j.optInt("denied")==press) {release();ui.audioError();}
+                    synchronized(this) {
+                        if(talk.expired(now(),last) || talk.denied(j.optInt("press"),j.optInt("denied")))
+                            interruptTalk(talk.id());
+                    }
                     break;
                 case "view":
                     var r=j.getJSONArray("rect");
@@ -137,28 +158,35 @@ final class Link extends WebSocketListener implements Decoder.Listener {
         fail(response!=null && response.code()==403?"配对码已使用或设备不匹配":issue);
     }
     @Override public void onClosing(WebSocket ws,int code,String reason) {
-        if(code==4001 && ready) {locked(null,null);return;}
+        if(code==4001 && ready) {locked(null,null,null);return;}
         ws.close(code,null);
-        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":"Mac 已断开");
+        fail(code==1008?"设备未获授权，请重新扫码":code==1013?"Mac 正忙":
+            code==4002?"网络超时，请在 Mac 选择「1280 · 省流」":"Mac 已断开");
     }
     @Override public void onClosed(WebSocket ws,int code,String reason) {
-        if(code==4001 && ready) locked(null,null);
+        if(code==4001 && ready) locked(null,null,null);
         else fail("连接已结束");
     }
     @Override public void size(int w,int h) {ui.size(w,h);}
-    @Override public void frame() {first=0;frames.incrementAndGet();}
+    @Override public void frame() {
+        if (first!=0) {first=0;ui.firstFrame();}
+        frames.incrementAndGet();
+    }
     @Override public void requestKey() {
         if (now()-lastKey>280) {lastKey=now();socket.send("{\"type\":\"key\"}");}
     }
     void view(double x,double y,double zoom) {
         if (!closed) socket.send("{\"type\":\"view\",\"x\":"+x+",\"y\":"+y+",\"zoom\":"+zoom+"}");
     }
-    synchronized void down() {
-        if (closed || mode.equals("off") || press!=0 || now()-last>350) return;
-        int p=++serial;
-        press=p;
-        socket.send("{\"type\":\"down\",\"press\":"+p+",\"beacon\":"+beacon+"}");
+    synchronized int down() {
+        int p=talk.begin(now(),last,hasFrame() && !mode.equals("off"));
+        if(p==0)return 0;
+        if(!socket.send("{\"type\":\"down\",\"press\":"+p+",\"beacon\":"+beacon+"}")) {
+            talk.end();
+            return 0;
+        }
         new Thread(()->record(p),"PhoneMic").start();
+        return p;
     }
     @SuppressLint("MissingPermission")
     private void record(int p) {
@@ -169,35 +197,40 @@ final class Link extends WebSocketListener implements Decoder.Listener {
             int min=AudioRecord.getMinBufferSize(48000,channel,format);
             if (min<=0) throw new IllegalStateException();
             mic=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,48000,channel,format,Math.max(min,3840));
-            if (press!=p || closed) return;
+            if (talk.id()!=p || closed) return;
             mic.startRecording();
             if (mic.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException();
             byte[] bytes=new byte[972];
             ByteBuffer header=ByteBuffer.wrap(bytes);
             int seq=0;
-            while(!closed && press==p) {
+            while(!closed && talk.id()==p) {
                 int n=mic.read(bytes,12,960,AudioRecord.READ_BLOCKING);
                 if (n<=0) throw new IllegalStateException();
                 if (n!=960 || socket.queueSize()>4096 || now()-last>350) continue;
                 header.position(0);header.putInt(p).putInt(seq++).putInt(beacon);
                 synchronized(this) {
-                    if (press==p && !closed) socket.send(ByteString.of(bytes));
+                    if (talk.id()==p && !closed) socket.send(ByteString.of(bytes));
                 }
             }
         } catch (RuntimeException ex) {
-            if (p==press) {release();ui.audioError();}
+            interruptTalk(p);
         } finally {
             if (mic!=null) mic.release();
         }
     }
+    private synchronized void interruptTalk(int id) {
+        if(id==0 || id!=talk.id())return;
+        release();
+        ui.audioError(id);
+    }
     synchronized void release() {
-        int old=press;press=0;
+        int old=talk.end();
         if (old!=0) socket.send("{\"type\":\"up\",\"press\":"+old+"}");
     }
-    private synchronized void locked(Boolean sharing,Boolean tailnet) {
+    private synchronized void locked(Boolean sharing,Boolean tailnet,String peer) {
         if(closed)return;
         closeTransport();
-        ui.locked(sharing,tailnet);
+        ui.locked(sharing,tailnet,ready && pairing.matchesSavedDevice() ? pairing.origin : null,peer);
     }
     @Override public synchronized void fail(String reason) {
         if (closed) return;

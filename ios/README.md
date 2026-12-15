@@ -1,4 +1,6 @@
-# iPhone 安装与使用
+# iOS · Coming soon
+
+以下内容面向源码开发与设备测试。
 
 在运行 iOS 17 或更高版本的 iPhone 上看 Mac 桌面，按住说话，把声音送给 Mac 上的 Skydive。
 
@@ -11,7 +13,7 @@
 1. Mac 安装 [Xcode](https://developer.apple.com/xcode/)。在终端克隆应用源码分支，打开 iPhone 工程。
 
    ```sh
-   git clone --branch feature/in-app-mac-login https://github.com/kisara115522/Skydive-Mobile.git
+   git clone --branch v0.4.1 https://github.com/kisara115522/Skydive-Mobile.git
    cd Skydive-Mobile
    open ios/DiveRelay.xcodeproj
    ```
@@ -57,7 +59,7 @@
 - **看清细节** · 横过手机或点旋转按钮，工具栏会收起，半透明说话按钮留在底部中央。轻点画面唤回工具栏。双击或双指放大，拖动查看局部，点「全景」还原。
 - **试麦克风** · 首次先点「启用麦克风」授权，竖屏按住「按住测音」，观察音量条。按[语音图解](../GETTING_STARTED.md#让-skydive-听见你)切换 Mac 输入后，再点「连接 Mac」。
 - **开始对话** · 手机轻点画面，选「Skydive → 开始监听」。看见 Mac 开启监听后按住说话。松手停止送音，再点「Skydive → 结束监听」结束对话。
-- **使用快捷键** · 菜单里的「⌥ 空格」向 Mac 发送一次 Option + 空格。先核对 Mac 上的快捷键绑定和监听状态。
+- **使用快捷键** · 开始监听发送 Option + 空格，结束监听发送 Shift + Command + 句号。先核对 Mac 上的快捷键绑定和监听状态。
 - **单击桌面** · 在 Mac 允许辅助功能和桌面点击，手机点「操控」。点一下共享画面中的目标即可单击，点「退出操控」返回观看。
 
 ## 连接中断时
@@ -81,7 +83,7 @@
 
 配对成功后，iPhone 将主机地址、局域网证书指纹和 P-256 签名私钥保存在本机钥匙串。每次重连都会签署新的挑战。局域网只对本次连接匹配二维码中的证书指纹，Tailscale 使用系统证书校验。
 
-AVSampleBufferDisplayLayer 显示 H.264 视频，AVAudioEngine 将手机音频转换为 48 kHz 单声道 PCM。内置登录通过非持久化 WKWebView 加载[离线组件](https://github.com/kisara115522/Skydive-Mobile/tree/feature/in-app-mac-login/shared/login)，仅连接已配对 Mac 的 Tailscale 私网地址和屏幕共享端口 5900。Mac 用户认证直接交给系统屏幕共享服务，登录资料只用于当前会话。
+AVSampleBufferDisplayLayer 显示 H.264 视频，AVAudioEngine 将手机音频转换为 48 kHz 单声道 PCM。内置登录通过非持久化 WKWebView 加载[离线组件](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.1/shared/login)，仅连接已配对 Mac 的 Tailscale 私网地址和屏幕共享端口 5900。Mac 用户认证直接交给系统屏幕共享服务，登录资料只用于当前会话。
 
 保留完整仓库目录，Xcode 会打包内置资源。选择 iPhone 模拟器，按 ⌘U 测试。需要运行合成画面和音频回环时，准备 iOS 17.4 或更新的模拟器、FFmpeg 和 uv，在仓库根目录启动测试服务，再运行测试。
 

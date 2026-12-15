@@ -4,6 +4,7 @@ import base64
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 import struct
+import os
 import types
 import unittest
 from unittest.mock import patch
@@ -12,7 +13,32 @@ from aiohttp import WSMsgType, WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 
 from media import AUDIO, BH, FRAME, Screen, Voice, blackhole
-from relay import Host
+from relay import Host, port_occupied, start_proxy, stop_proxy
+
+
+class ProxyTest(unittest.IsolatedAsyncioTestCase):
+    def test_foreground_and_persistent_ports(self):
+        routes = {"TCP": {"443": {}}, "Foreground": {"other": {"TCP": {"8443": {}}}}}
+        self.assertTrue(port_occupied(routes, 443))
+        self.assertTrue(port_occupied(routes, 8443))
+        self.assertFalse(port_occupied(routes, 8444))
+        self.assertFalse(port_occupied({"TCP": None, "Foreground": None}, 8443))
+
+    @unittest.skipUnless(os.name == "posix", "POSIX process groups")
+    async def test_wrapper_and_server_both_stop(self):
+        launch = asyncio.create_subprocess_exec
+        async def wrapped(*args, **kwargs):
+            self.assertEqual(args[1:], ("serve", "--https=8443", "http://127.0.0.1:12345"))
+            self.assertTrue(kwargs["start_new_session"])
+            kwargs["stdout"] = asyncio.subprocess.PIPE
+            return await launch("/bin/sh", "-c", "sleep 10 & echo $!; wait", **kwargs)
+        with patch("relay.asyncio.create_subprocess_exec", new=wrapped):
+            p = await start_proxy(8443, 12345)
+        child = int(await asyncio.wait_for(p.stdout.readline(), 2))
+        self.assertEqual(os.getpgid(child), p.pid)
+        await asyncio.wait_for(stop_proxy(p), 3)
+        self.assertIsNotNone(p.returncode)
+        self.assertEqual(await asyncio.wait_for(p.stdout.read(), 1), b"")
 
 
 class VoiceTest(unittest.TestCase):
@@ -210,12 +236,17 @@ class PairingTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(voice.id,0)
             _,reject=await self.connect(token=token)
             self.assertEqual(reject.data,1008)
-            self.host.auth.expires=0
+            self.host.auth.renew()
+            unused=self.host.auth.token
+            self.assertTrue(unused)
             ws,msg=await self.connect("resume")
+            self.assertEqual(self.host.auth.token,"")
             self.assertEqual(msg.json()["type"],"ready")
             self.assertEqual(self.host.session.voice.id,0)
             await ws.close()
             await self.wait_idle()
+            _,reject=await self.connect(token=unused)
+            self.assertEqual(reject.data,1008)
             self.host.auth.devices.revoke_all()
             _,msg=await self.connect("resume")
             self.assertEqual(msg.data,1008)

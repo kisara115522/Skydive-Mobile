@@ -9,6 +9,16 @@ import ImageIO
 final class RelayTests: XCTestCase {
     private let token = String(repeating: "x", count: 32)
 
+    func testOfflineGuideIsPackaged() throws {
+        let steps=try GuideStep.load()
+        XCTAssertEqual(steps.count,9)
+        for step in steps {
+            XCTAssertNotNil(step.picture,step.image)
+            XCTAssertFalse(step.title.isEmpty || step.body.isEmpty)
+            XCTAssertTrue(Set(step.actions).isSubset(of:["tailscale","dns","source","releases","settings","photo","scan"]))
+        }
+    }
+
     /// Generate a screenshot in memory. No PhotoKit access or simulator photos.
     @MainActor
     private func screenshot(_ codes: [String]) throws -> CGImageSource {
@@ -451,6 +461,51 @@ final class RelayTests: XCTestCase {
     }
 
     @MainActor
+    func testInterruptedPlaybackWaitsInLandscapeForManualResume() async throws {
+        let fixture = try await fixtureLink()
+        let pair = try XCTUnwrap(Pairing(fixture.origin + "/#" + String(repeating: "R", count: 32)))
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let controller = try XCTUnwrap(scene.windows.first?.rootViewController as? RelayController)
+        let original = controller.store
+        controller.store = DeviceStore(account: UUID().uuidString)
+        defer {
+            controller.disconnect("done")
+            try? controller.store.forget()
+            controller.store = original
+        }
+        let root = try XCTUnwrap(controller.view)
+        func collect(_ v:UIView) -> [UIView] { [v] + v.subviews.flatMap(collect) }
+        let views = collect(root)
+        let buttons = views.compactMap { $0 as? UIButton }
+        let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
+        let first = try XCTUnwrap(views.compactMap { $0 as? VideoSurface }.first)
+        let stage = try XCTUnwrap(first.superview)
+        let reconnect = try XCTUnwrap(buttons.first { $0.configuration?.title == "重新连接" })
+        let shade = try XCTUnwrap(reconnect.superview?.superview)
+        let rotate = try XCTUnwrap(buttons.first { $0.accessibilityLabel == "切换横竖屏" })
+        controller.connect(pair, once:true)
+        for _ in 0..<50 where !home.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertTrue(home.isHidden)
+        rotate.sendActions(for:.touchUpInside)
+        root.layoutIfNeeded()
+        let size = stage.bounds.size
+        XCTAssertGreaterThan(size.width,size.height)
+        for _ in 0..<60 where shade.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertFalse(shade.isHidden)
+        XCTAssertTrue(first.superview === stage && home.isHidden)
+        XCTAssertTrue(controller.supportedInterfaceOrientations.contains(.landscapeRight))
+        try await Task.sleep(for:.milliseconds(1250))
+        XCTAssertTrue(reconnect.isEnabled && !shade.isHidden && home.isHidden)
+        reconnect.sendActions(for:.touchUpInside)
+        XCTAssertFalse(reconnect.isEnabled)
+        XCTAssertTrue(first.superview === stage)
+        for _ in 0..<65 where !shade.isHidden { try await Task.sleep(for:.milliseconds(80)) }
+        XCTAssertTrue(shade.isHidden && home.isHidden)
+        XCTAssertNil(first.superview)
+        XCTAssertEqual(stage.bounds.size,size)
+    }
+
+    @MainActor
     func testPlayerControls() async throws {
         let pairing = try await fixtureLink()
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
@@ -468,12 +523,19 @@ final class RelayTests: XCTestCase {
         let stage = try XCTUnwrap(surface.superview)
         let remote = try XCTUnwrap(views.compactMap { $0 as? UIButton }.first { $0.accessibilityLabel == "Skydive 操作" })
         XCTAssertTrue(remote.isHidden)
+        let home = try XCTUnwrap(root.subviews.compactMap { $0 as? UIScrollView }.first)
+        XCTAssertEqual(controller.supportedInterfaceOrientations, .portrait)
         controller.connect(pairing)
+        XCTAssertFalse(home.isHidden, "Keep home on top until a frame is ready")
+        XCTAssertFalse(controller.prefersStatusBarHidden)
+        XCTAssertTrue(views.compactMap { $0 as? UIButton }.contains { !$0.isHidden && $0.configuration?.title == "取消连接" })
         defer { controller.disconnect("测试已结束") }
         for _ in 0..<50 {
-            if !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
+            if home.isHidden && !remote.isHidden && surface.display.sampleBufferRenderer.status == .rendering { break }
             try await Task.sleep(for: .milliseconds(100))
         }
+        XCTAssertTrue(home.isHidden)
+        XCTAssertTrue(controller.supportedInterfaceOrientations.contains(.landscapeRight))
         XCTAssertFalse(stage.isHidden)
         XCTAssertFalse(remote.isHidden)
         XCTAssertEqual(remote.menu?.children.map { $0.title }, ["打开 Skydive", "开始监听", "结束监听"])
@@ -484,6 +546,14 @@ final class RelayTests: XCTestCase {
         root.layoutIfNeeded()
         XCTAssertEqual(stage.bounds.width, before.height)
         XCTAssertEqual(stage.bounds.height, before.width)
+        try await Task.sleep(for: .milliseconds(300))
+        let mic = try XCTUnwrap(stage.subviews.compactMap { $0 as? UIButton }.first)
+        XCTAssertTrue(disconnect.superview?.isHidden == true)
+        XCTAssertTrue(rotate.superview?.isHidden == true)
+        XCTAssertFalse(mic.isHidden)
+        XCTAssertEqual(mic.center.x, stage.bounds.midX, accuracy: 1)
+        XCTAssertEqual(stage.bounds.maxY - mic.frame.maxY, max(16, root.safeAreaInsets.right), accuracy: 1)
+        XCTAssertFalse(try XCTUnwrap(rotate.superview).frame.intersects(mic.frame))
         XCTAssertEqual(try testStore.read()?.greeting["publicKey"], pairing.greeting["publicKey"])
         controller.suspend()
         controller.background()
@@ -502,6 +572,8 @@ final class RelayTests: XCTestCase {
         XCTAssertFalse(stage.isHidden)
         XCTAssertEqual(freshSurface.display.sampleBufferRenderer.status, .rendering)
         disconnect.sendActions(for: .touchUpInside)
+        XCTAssertFalse(home.isHidden)
+        XCTAssertEqual(controller.supportedInterfaceOrientations, .portrait)
         XCTAssertTrue(stage.isHidden)
         XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         let buttons = collect(root).compactMap { $0 as? UIButton }
