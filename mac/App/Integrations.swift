@@ -44,6 +44,26 @@ enum AudioDevices {
     }
 }
 
+enum DesktopClick {
+    static func point(in bounds:CGRect, x:Double, y:Double) -> CGPoint? {
+        guard !bounds.isEmpty, (0...1).contains(x), (0...1).contains(y) else {return nil}
+        return CGPoint(x:min(bounds.maxX-1,bounds.minX+x*bounds.width),
+                       y:min(bounds.maxY-1,bounds.minY+y*bounds.height))
+    }
+
+    static func send(on display:CGDirectDisplayID,x:Double,y:Double) -> Bool {
+        guard CGDisplayIsActive(display) != 0, AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+              let point=point(in:CGDisplayBounds(display),x:x,y:y),
+              let down=CGEvent(mouseEventSource:nil,mouseType:.leftMouseDown,mouseCursorPosition:point,mouseButton:.left),
+              let up=CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:point,mouseButton:.left)
+              else {return false}
+        down.flags=[];up.flags=[]
+        down.post(tap:.cghidEventTap)
+        up.post(tap:.cghidEventTap)
+        return true
+    }
+}
+
 @MainActor
 enum Sky {
     static let bundleID = "com.openai.sky.dive"

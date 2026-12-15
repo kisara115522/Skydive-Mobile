@@ -27,6 +27,8 @@ class Session:
         self.finished = asyncio.Event()
         self.last_crop = 0.
         self.skydive = None
+        self.click = None
+        self.last_click_beacon = 0
         self.lock_check = None
         self.lock_notice = None
         self.last_action = 0.
@@ -70,6 +72,15 @@ class Session:
                 return
             self.last_action, self.last_action_beacon = now, beacon
             self.skydive(self,action)
+        elif kind == "click" and self.click and self.video.frames and self.acked:
+            x, y = m.get("x"), m.get("y")
+            if (not self.voice.fresh(beacon) or beacon <= self.last_click_beacon
+                    or self.voice.id or time.monotonic()-self.last_crop < .30
+                    or not all(type(n) in (int, float) and 0 <= n <= 1 for n in (x, y))):
+                return
+            self.last_click_beacon = beacon
+            cx, cy, zoom = self.video.rect
+            self.click(cx + (x - .5)/zoom, cy + (y - .5)/zoom)
         elif kind == "view" and time.monotonic()-self.last_crop >= .08:
             self.video.crop(m.get("x"),m.get("y"),m.get("zoom"))
             self.last_crop = time.monotonic()
@@ -88,7 +99,7 @@ class Session:
                 b = self.voice.tick()
                 self.send(type="tick",beacon=b,mode=("blackhole" if self.voice.mode=="mobile" else self.voice.mode),press=self.voice.id,
                           peak=self.voice.peak,count=self.voice.packets,
-                          skydive=bool(self.skydive), mic=self.voice.mode)
+                          skydive=bool(self.skydive), mic=self.voice.mode, clicks=bool(self.click))
                 self.voice.peak = 0
                 await asyncio.sleep(.12)
         except Exception as exc:
@@ -214,6 +225,7 @@ class Host:
         self.session=self.device=None
         self.problem = None
         self.action_handler = None
+        self.click_handler = None
         self.done=asyncio.Event()
         self.check_lock(force=True)
 
@@ -276,6 +288,7 @@ class Host:
             self.device=pub
             session.lock_check=self.check_lock
             session.skydive=self.action_handler
+            session.click=self.click_handler
             self.session=session
             await ws.send_json(dict(type="ready"))
             print("设备验证通过，已开始串流。",flush=True)

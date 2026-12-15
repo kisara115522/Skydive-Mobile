@@ -46,6 +46,31 @@ class Controls(unittest.IsolatedAsyncioTestCase):
         self.session.skydive=self.actions.request
         self.addAsyncCleanup(self.session.close)
 
+    async def test_click_only_after_display_ack_and_with_fresh_coordinates(self):
+        s=self.session
+        events=[]
+        s.click=lambda x,y:events.append((x,y))
+        s.voice.tick()
+        raw='{"type":"click","x":0.25,"y":1,"beacon":1}'
+        s.receive(raw)
+        s.video.frames=4
+        s.receive(raw)
+        s.acked=1
+        s.video.rect=(.625,.5,2)
+        for bad in ("true","null","-1","1.01","NaN"):
+            s.receive(raw.replace("0.25",bad))
+        s.lock_check=lambda:True
+        s.receive(raw)
+        self.assertEqual(events,[])
+        s.lock_check=lambda:False
+        s.receive(raw)
+        s.receive(raw)
+        self.assertEqual(events,[(.5,.75)])
+        s.click=None
+        s.voice.tick()
+        s.receive(raw.replace('"beacon":1','"beacon":2'))
+        self.assertEqual(len(events),1)
+
     @patch("desktop.emit")
     async def test_only_live_fresh_and_explicit_actions(self,emit):
         s=self.session

@@ -26,6 +26,13 @@ final class HostModel: ObservableObject {
     @Published var launchSky=false {didSet { defaults.set(launchSky,forKey:"launchSky") }}
     @Published var switchMic=false {didSet { defaults.set(switchMic,forKey:"switchMic") }}
     @Published var allowActions=true {didSet { defaults.set(allowActions,forKey:"allowActions") }}
+    @Published var allowClicks=false {
+        didSet {
+            defaults.set(allowClicks,forKey:"allowClicks")
+            if online { send(allowClicks ? "clicks-on":"clicks-off") }
+        }
+    }
+    private var sharedDisplay:CGDirectDisplayID = 0
     @Published var screens = [String:String]()
     private let defaults=UserDefaults.standard
     private var child: Process?
@@ -51,6 +58,7 @@ final class HostModel: ObservableObject {
         if let value=d.string(forKey:"network"){network=value}
         launchSky=d.bool(forKey:"launchSky")
         switchMic=d.bool(forKey:"switchMic")
+        allowClicks=d.bool(forKey:"allowClicks")
         allowActions=d.object(forKey:"allowActions") as? Bool ?? true
         refresh()
     }
@@ -160,7 +168,8 @@ final class HostModel: ObservableObject {
         let process=Process()
         process.executableURL=Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/RelayHost.app/Contents/MacOS/RelayHost")
         let bitrate=width>=2560 ? 20 : width==1280 ? 6 : 12
-        process.arguments=["--"+network,"--display",currentScreen,"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
+        sharedDisplay=UInt32(currentScreen) ?? CGMainDisplayID()
+        process.arguments=["--"+network,"--display",String(sharedDisplay),"--width",String(width),"--mbps",String(bitrate),"--audio",mode]
         let env=ProcessInfo.processInfo.environment
         process.environment=["HOME":NSHomeDirectory(),"LANG":"en_US.UTF-8","TMPDIR":NSTemporaryDirectory(),
             "PATH":"/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin:/Applications/Tailscale.app/Contents/MacOS",
@@ -208,6 +217,7 @@ final class HostModel: ObservableObject {
         switch event {
         case "ready":
             phase = .waiting
+            if allowClicks { send("clicks-on") }
             defaults.set(true,forKey:"resume")
             locked=m["locked"] as? Bool ?? true
             if !locked && mode=="mobile" && switchMic {changeInput()}
@@ -231,6 +241,15 @@ final class HostModel: ObservableObject {
             expires=Date().addingTimeInterval(300)
         case "expired": pairLink=""
         case "failure": error=m["error"] as? String ?? "启动失败。"
+        case "click":
+            guard allowClicks, online, streaming, !active.isEmpty, !locked, !asleep,
+                  m["device"] as? String == active,
+                  let sent=m["timestamp"] as? Double,
+                  (0...0.35).contains(Date().timeIntervalSince1970-sent),
+                  let x=m["x"] as? Double, let y=m["y"] as? Double else {return}
+            if !DesktopClick.send(on:sharedDisplay,x:x,y:y) {
+                error="无法点击桌面，请检查显示器和辅助功能授权。"
+            }
         case "skydive":
             guard let action=m["action"] as? String,let request=m["request"] as? String else{return}
             perform(action,request:request)

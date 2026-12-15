@@ -265,6 +265,7 @@ struct Dashboard:View {
             Toggle("登录时启动",isOn:Binding(get:{model.login},set:model.setLogin))
             Toggle("主机启动时打开 Skydive",isOn:$model.launchSky)
             Toggle("允许已配对手机唤起 Skydive 和操作监听按钮",isOn:$model.allowActions)
+            Toggle("允许已配对手机点击共享屏幕（需要辅助功能）",isOn:$model.allowClicks)
             Toggle("手机麦克风模式下自动切换 Mac 输入",isOn:$model.switchMic).disabled(model.started)
             Divider()
             choice("串流宽度") {

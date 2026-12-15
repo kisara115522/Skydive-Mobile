@@ -63,7 +63,15 @@ async def commands(host, pin, actions):
                 continue
             if command == "stop":
                 break
-            if command in ("screen-lock", "screen-unlock"):
+            if command in ("clicks-on", "clicks-off"):
+                def click(x, y):
+                    if host.device and not host.check_lock(force=True):
+                        emit("click", device=host.auth.devices.fingerprint(host.device),
+                             x=x, y=y, timestamp=time.time())
+                host.click_handler = click if command == "clicks-on" else None
+                if host.session:
+                    host.session.click = host.click_handler
+            elif command in ("screen-lock", "screen-unlock"):
                 host.lock_signal = command == "screen-lock"
                 host.check_lock(force=True)
                 continue
