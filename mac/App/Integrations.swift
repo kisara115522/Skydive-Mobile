@@ -135,7 +135,8 @@ enum Sky {
 
     // Only a unique, visible and explicitly labelled button in the signed Skydive app.
     // Voice controls never fall back to global keystrokes or coordinates.
-    private static let startNames = Set(["start voice mode","start voice","start listening",
+    private static let startNames = Set(["speak to skydive","与 skydive 对话","对 skydive 说话",
+        "start voice mode","start voice","start listening",
         "start voice connection","开始语音","开启语音模式","开始监听","开始语音对话","启动语音模式"])
     private static let endNames = Set(["end voice connection","end voice mode","end voice",
         "stop listening","stop voice mode","结束语音连接","结束语音","停止监听","结束语音对话","结束语音模式"])
@@ -181,7 +182,12 @@ enum Sky {
             return (false,"Skydive 没有接受语音操作。")
         }
         try? await Task.sleep(nanoseconds:550_000_000)
-        let after=buttons(app.processIdentifier)
+        var after=buttons(app.processIdentifier)
+        for _ in 0..<6 {
+            if after.count==1,after[0].1 != start {break}
+            try? await Task.sleep(nanoseconds:150_000_000)
+            after=buttons(app.processIdentifier)
+        }
         guard after.count==1,after[0].1 != start else {
             return (false,"已点击，未能确认监听状态。请查看画面，勿重复操作。")
         }
