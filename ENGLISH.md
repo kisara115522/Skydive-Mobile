@@ -50,7 +50,7 @@ Check the global shortcut assignments on the Mac. Confirm the listening state in
 
 ## Remote access
 
-Install [Tailscale](https://tailscale.com/download) on both devices and sign in with the same account. Enable MagicDNS and HTTPS, then pair using **外出 · Tailscale**. Keep the Mac awake. To sign in to a locked Mac, enable Screen Sharing for your account on a trusted network, then select **在 App 内登录 Mac** on Android. After signing in, select **检查并切回高清** to resume HD playback.
+Install [Tailscale](https://tailscale.com/download) on both devices and sign in with the same account. Enable MagicDNS and HTTPS, then pair using **外出 · Tailscale**. Keep the Mac awake. To sign in to a locked Mac, enable Screen Sharing for your account on a trusted network, then select **在 App 内登录 Mac** on Android. After signing in, select **检查并切回高清** to resume HD playback. Close the separate Screen Sharing session when finished. Revoking a phone in Skydive Mobile controls the streaming session only.
 
 ## Build from source
 
