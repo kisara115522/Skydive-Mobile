@@ -88,13 +88,13 @@ struct Dashboard:View {
                         if !model.error.isEmpty && !(page==0 && model.hasNetworkIssue) {
                             HStack(alignment:.top) {
                                 Image(systemName:"exclamationmark.circle")
-                                Text(tr(model.error)).fixedSize(horizontal:false,vertical:true)
+                                GuideIssue(model:model,message:model.error)
                                 Spacer()
                                 Button { model.clearNetworkIssue();model.error="" } label:{Image(systemName:"xmark")}.buttonStyle(.plain)
                             }.foregroundStyle(coral)
                         }
                         if !model.note.isEmpty {
-                            Text(tr(model.note)).font(.callout).foregroundStyle(secondary).fixedSize(horizontal:false,vertical:true)
+                            GuideFeedback(model:model).font(.callout).foregroundStyle(secondary)
                         }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }
@@ -115,6 +115,9 @@ struct Dashboard:View {
         .preferredColorScheme(.dark).tint(mint)
         .animation(.easeOut(duration:0.17),value:page)
         .onAppear { model.visiblePage=page }
+        .sheet(item:$model.guideArticle) { topic in
+            GuideArticle(model:model,topic:topic)
+        }
         .onChange(of:page) { _,newPage in model.visiblePage=newPage }
         .alert(tr("撤销配对？"),isPresented:Binding(get:{revoke != nil},set:{if !$0 {revoke=nil}}),presenting:revoke) { id in
             Button(tr("撤销"),role:.destructive) {model.send(id=="all" ? "revoke-all":"revoke "+id)}
@@ -152,7 +155,7 @@ struct Dashboard:View {
                 Image(systemName:model.speaking ? "waveform" : "macbook.and.iphone")
                     .font(.system(size:38,weight:.regular)).foregroundStyle(model.speaking ? coral : mint)
                 VStack(alignment:.leading,spacing:6) {
-                    Text(model.locked ? tr("已暂停共享") : model.active.isEmpty ? (model.online ? tr("可随时重连"):tr("连接你的手机")):tr("已连接 · ")+String(model.active.prefix(8)).uppercased())
+                    Text(model.locked ? tr("已暂停共享") : model.active.isEmpty ? (model.online ? tr("可随时重连"):tr("手机配对")):tr("已连接 · ")+String(model.active.prefix(8)).uppercased())
                         .font(.system(size:20,weight:.semibold))
                     Text(model.locked ? tr("解锁后可恢复连接") : model.online ? tr("仅在手机连接后共享画面") : tr("启动主机后，用手机扫码配对一次。"))
                         .font(.callout).foregroundStyle(secondary)
@@ -224,7 +227,7 @@ struct Dashboard:View {
         }
         Text(model.online ? tr("关闭窗口后主机会在菜单栏待命。手机停止送音不会结束 Skydive 监听。"):
             model.network=="headscale" ? tr("使用 Mac 的 Tailscale IPv4 直连，扫码验证证书。适用于 Tailscale 和 Headscale。") :
-            model.network=="tailnet" ? tr("没有启用 MagicDNS，或使用自建 Headscale？选择「IP 直连」即可。") :
+            model.network=="tailnet" ? tr("使用 Headscale 或未启用 MagicDNS 时，请选择「IP 直连」。") :
             tr("手机和 Mac 需要在同一网络。外出前请改用 Tailscale 重新配对。"))
             .foregroundStyle(secondary).font(.callout).fixedSize(horizontal:false,vertical:true)
     }
@@ -273,7 +276,7 @@ struct Dashboard:View {
         if model.devices.isEmpty {
             VStack(spacing:18){
                 Image(systemName:"iphone").font(.system(size:42)).foregroundStyle(mint)
-                Text(model.online ? tr("还没有已配对的手机"):tr("启动主机后查看已配对的手机"))
+                Text(model.online ? tr("暂无已配对的手机"):tr("启动主机后查看已配对的手机"))
                 Button(model.online ? tr("添加手机"):tr("返回主机")) {
                     if model.online {copied=false;model.send("pair")} else {page=0}
                 }.buttonStyle(ActionStyle(primary:true)).frame(width:180).disabled(model.locked)
@@ -318,10 +321,10 @@ struct Dashboard:View {
                 Text(tr("屏幕共享用于远程登录锁定的 Mac。选择 Tailscale 域名模式配对后，仅对自己的账户开启。IP 直连和同一网络模式下，请先在 Mac 本机解锁。"))
                     .font(.callout).fixedSize(horizontal:false,vertical:true)
             }
-            Text(tr("出门前验证一次")).font(.headline)
+            Text(tr("验证远程访问")).font(.headline)
             Text(tr("1. 两端登录同一 Tailscale 账号，选择 Tailscale 域名模式配对。\n\n2. Mac 锁屏后，手机点「连接 Mac → 在 App 内登录」，使用自己的 Mac 账户并选择当前桌面。\n\n3. 解锁后自动切回高清。多屏时可切换视图。断开或切到后台可能使 Mac 重新锁屏。"))
                 .font(.callout).fixedSize(horizontal:false,vertical:true)
-            Text(tr("将屏幕共享限制在可信网络。出门前，关掉手机 Wi-Fi，用蜂窝网络试一次。"))
+            Text(tr("仅在可信网络中使用屏幕共享。请关闭手机 Wi-Fi，通过移动网络验证连接。"))
                 .foregroundStyle(secondary).font(.caption).fixedSize(horizontal:false,vertical:true)
         }
     }

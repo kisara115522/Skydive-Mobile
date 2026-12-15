@@ -8,6 +8,8 @@ final class HostModel: ObservableObject {
     @Published var phase: Phase = .stopped
     @Published var error = ""
     @Published var note = ""
+    @Published var guideArticle:GuideTopic?
+    @Published var actionFailed=false
     @Published var pairLink = ""
     @Published var expires = Date.distantPast
     @Published var devices = [String]()
@@ -141,7 +143,15 @@ final class HostModel: ObservableObject {
 
     func openSettings(_ pane:String,path:String) {
         guard let url=URL(string:"x-apple.systempreferences:"+pane), NSWorkspace.shared.open(url) else {
+            let topic:String
+            if pane.contains("Firewall") {topic="firewall"}
+            else if pane.contains("Sharing") {topic="sharing"}
+            else if pane.contains("Sound") {topic="sound"}
+            else if pane.contains("Accessibility") {topic="access"}
+            else if pane.contains("LocalNetwork") {topic="local"}
+            else {topic="screen"}
             error=tr("打开系统设置，选择")+path
+            guideArticle=GuideTopic.issue(error,action:topic)
             return
         }
     }
@@ -195,6 +205,7 @@ final class HostModel: ObservableObject {
         guard !started,let old=defaults.string(forKey:"previousInput") else {return}
         guard let current=AudioDevices.current else {error=tr("请检查 Mac 声音输入设备。");return}
         if current==AudioDevices.micUID && (!confirmed || locked || asleep) {
+            actionFailed=false
             note=tr("已保留手机麦克风。确认 Skydive 结束监听后，可在设置中恢复原输入。")
             return
         }
@@ -203,6 +214,7 @@ final class HostModel: ObservableObject {
             return
         }
         defaults.removeObject(forKey:"previousInput")
+        actionFailed=false
         note=""
         refresh()
     }
@@ -210,7 +222,7 @@ final class HostModel: ObservableObject {
     func start() {
         guard !started else {return}
         refresh()
-        error="";note="";networkAction="";boundAddress=""
+        error="";note="";actionFailed=false;networkAction="";boundAddress=""
         guard !asleep else {error=tr("请先唤醒这台 Mac。");return}
         guard readyForScreen else {error=tr("请先允许屏幕录制，并按系统提示重新打开应用。");return}
         guard mode != "mobile" || hasMic else {error=tr("未检测到手机麦克风。请确认已安装 Skydive Mobile Mic，或选择仅测音。");return}
@@ -327,6 +339,7 @@ final class HostModel: ObservableObject {
     func perform(_ action:String, request:String?=nil) {
         let id=startingID,device=active
         func respond(_ result:(Bool,String)) {
+            actionFailed = !result.0
             note=tr(result.1)
             if let request,startingID==id,active==device,
                let bytes=try? JSONSerialization.data(withJSONObject:["request":request,"ok":result.0,"message":result.1]),
@@ -404,7 +417,9 @@ final class HostModel: ObservableObject {
         if anchor=="ScreenCapture" && !readyForScreen {awaitingPermission?(.screen)}
         if anchor=="Accessibility" && !access {awaitingPermission?(.accessibility)}
         if anchor=="LocalNetwork" {awaitingPermission?(.localNetwork)}
-        openSettings("com.apple.preference.security?Privacy_"+anchor,path:tr("隐私与安全性"))
+        let path=anchor=="LocalNetwork" ? tr("隐私与安全性 → 本地网络") :
+            anchor=="Accessibility" ? tr("隐私与安全性 → 辅助功能") : tr("隐私与安全性 → 屏幕与系统音频录制")
+        openSettings("com.apple.preference.security?Privacy_"+anchor,path:path)
     }
     func askScreen() {
         guard !readyForScreen else {return}

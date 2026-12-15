@@ -44,3 +44,37 @@ enum AppLanguage {
 func tr(_ source:String) -> String {
     AppLanguage.text(source,english:AppLanguage.english)
 }
+
+/// Resolve messages from both native clients and the Mac helper. Destinations
+/// are local, stable guide topic IDs, independent of the current UI locale.
+enum GuideRoute {
+    private static let index:[String:String] = {
+        guard let url=Bundle.main.url(forResource:"Issues",withExtension:"json",subdirectory:"guide"),
+              let data=try? Data(contentsOf:url),
+              let topics=try? JSONDecoder().decode([String:[String]].self,from:data) else {return [:]}
+        var routes=[String:String]()
+        for (topic,keys) in topics {
+            for key in keys {
+                routes[key]=topic
+                if let english=AppLanguage.catalog[key] {routes[english]=topic}
+            }
+        }
+        return routes
+    }()
+
+    static func topic(_ message:String) -> String? {
+        if let topic=index[message] {return topic}
+        if message.hasPrefix("Tailscale 的 ") || message.hasPrefix("Tailscale port ") {return "port"}
+        if message.hasPrefix(tr("打开系统设置，选择")) {
+            for (path,key) in [("网络 → 防火墙 → 选项","firewall"),("通用 → 共享","sharing"),
+                               ("声音 → 输入","sound"),("隐私与安全性 → 本地网络","local"),
+                               ("隐私与安全性 → 辅助功能","access"),("隐私与安全性 → 屏幕与系统音频录制","screen")] {
+                if message.hasSuffix(tr(path)) {return key}
+            }
+        }
+        if message.hasPrefix("请用 --lan") || message.hasPrefix("Select an active local network") {return "local"}
+        if message.hasPrefix("未检测到 ") || message.hasPrefix("Audio driver unavailable") {return "driver"}
+        if message.hasPrefix(tr("已关闭登录会话。")) {return "login"}
+        return nil
+    }
+}

@@ -10,11 +10,11 @@ Use the Mac menu bar to choose a display, manage paired phones and route Android
 
 Use an Apple silicon Mac running macOS 14 or later and a phone running Android 10 or later. **iOS is coming soon.**
 
-1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
+1. [Download the Mac PKG](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.5/Skydive-Mobile-0.4.5-Mac-arm64.pkg) or [build from source](#build-from-source). The release app is ad hoc signed and has not been notarized by Apple. [Verify the checksum](../RELEASE_NOTES.en.md#verify-your-download). If macOS asks you to verify the developer, follow [Apple's instructions](https://support.apple.com/en-us/102445) for opening a trusted installer in **System Settings → Privacy & Security → Open Anyway**.
 2. Keep **Skydive Mobile Mic** selected to use the phone as a microphone. Approve installation with an administrator account. You can open the app immediately, without restarting your Mac. For viewing or audio metering only, deselect the microphone under **Customize**.
 3. Open **Applications → Skydive Mobile**. In the first guide screen, click **Allow Screen Recording** on the left. Enable Skydive Mobile in **Privacy & Security → Screen & System Audio Recording**. If macOS prompts you, quit and reopen just the app, then click **Check Again**.
 4. Choose a network and display, then select **Meter** for phone audio. Click **Start Host**. When the host is ready, click **Add Phone** on the left.
-5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.4/Skydive-Mobile-0.4.4-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
+5. [Install the Android APK](https://github.com/kisara115522/Skydive-Mobile/releases/download/v0.4.5/Skydive-Mobile-0.4.5-Android.apk). Tap **Scan QR Code** on your phone and scan the code on the Mac. Check the address and tap **Connect**. Each phone needs its own code, valid once for five minutes.
 
 <p align="center">
   <img src="../assets/en/host.png" width="365" alt="Host tab with display and audio choices below Start Host">
@@ -22,6 +22,8 @@ Use an Apple silicon Mac running macOS 14 or later and a phone running Android 1
 </p>
 
 Close the panel to leave the host running. The double chevron in the menu bar brings it back. A green dot indicates screen sharing and an orange dot indicates incoming audio.
+
+When a setup error appears, select **View setup guide** to open the relevant screenshot, permission details and recovery steps.
 
 ## Choose a network and video quality
 
@@ -77,7 +79,7 @@ The host detects Skydive Mobile Mic at startup. If you installed the component a
 
 ### Talk to Skydive
 
-**Voice modes.** With Phone Mic selected, use the waveform button to switch modes. Hold the bottom button to speak and release to mute, or choose live voice and tap the mic to start. Tap again to mute. Switching modes, losing the connection or leaving the app stops audio. Each connection starts muted.
+**Voice modes.** Choose **Phone Mic** on your Mac. On Android, tap the waveform to switch between Push to Talk and Live Mic. Hold to speak and release to mute, or tap **Start mic** for continuous audio. Tap the red button to mute. The microphone stays below the desktop. Each connection starts muted.
 
 Open [ChatGPT for Mac](https://chatgpt.com/download/), sign in and select [Skydive](https://learn.chatgpt.com/docs/features/skydive) beside your profile. Follow the prompts to grant ChatGPT screen recording, computer control and microphone access. Set both the Mac and Skydive inputs to **Skydive Mobile Mic**. Keep your usual speakers or headphones as output.
 
@@ -116,10 +118,10 @@ For a lost phone, revoke that device on the Mac. **Revoke All Pairings** require
 
 ## Build from source
 
-Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.4 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.4) to match the release.
+Install [Xcode](https://developer.apple.com/xcode/) and [uv](https://docs.astral.sh/uv/getting-started/installation/) on an Apple silicon Mac. Use the [v0.4.5 source](https://github.com/kisara115522/Skydive-Mobile/tree/v0.4.5) to match the release.
 
 ```sh
-git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
+git clone --branch v0.4.5 https://github.com/kisara115522/Skydive-Mobile.git
 cd Skydive-Mobile
 ./mac/build.sh
 ```

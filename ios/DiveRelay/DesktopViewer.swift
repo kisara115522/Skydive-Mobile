@@ -31,6 +31,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
     private let grant: DesktopGrant
     private var web: WKWebView?
     private let banner = UILabel()
+    var onGuide:((String)->Void)?
     private let mainOrigin = URL(string: "https://skydive.invalid/")!
     private var allowedInitialLoad = false
     private var timeout: DispatchWorkItem?
@@ -87,6 +88,7 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         page.inputAssistantItem.leadingBarButtonGroups = []
         page.inputAssistantItem.trailingBarButtonGroups = []
 
+        banner.addGestureRecognizer(UITapGestureRecognizer(target:self,action:#selector(openGuide)))
         banner.textColor = .white
         banner.numberOfLines = 0
         banner.font = .systemFont(ofSize: 13)
@@ -172,6 +174,9 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
             switchHD.isHidden=false
         case "resume" where state == .desktop:
             state = .checking
+            banner.isUserInteractionEnabled=false
+            banner.accessibilityTraits = .staticText
+            banner.textColor = .white
             dismissWarning()
             switchHD.isEnabled=false
             banner.text = tr("正在检查 Mac 锁屏状态…")
@@ -268,11 +273,19 @@ final class DesktopViewer: UIView, WKNavigationDelegate, WKUIDelegate {
         state == .checking && grant.stillLocked(lock,saved:saved)
     }
 
+    @objc private func openGuide() {
+        guard state == .desktop else {return}
+        onGuide?("sharing")
+    }
+
     func returnToDesktop(_ message: String) {
         guard state == .checking else { return }
         state = .desktop
         switchHD.isEnabled=true
-        banner.text = message
+        banner.text = message+"  ·  "+tr("查看图文教程")+"  ›"
+        banner.textColor = UIColor(red:0.51,green:0.95,blue:0.78,alpha:1)
+        banner.isUserInteractionEnabled=true
+        banner.accessibilityTraits = .button
         send("show")
     }
 

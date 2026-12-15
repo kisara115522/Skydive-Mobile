@@ -47,6 +47,31 @@ class LanguageTests(unittest.TestCase):
             images = [folder/(en['image']+'.png') for folder in [GUIDE,GUIDE/'en']]
             self.assertNotEqual(images[0].read_bytes(),images[1].read_bytes())
 
+    def test_issue_topics_are_unambiguous_and_illustrated(self):
+        topics=json.loads((GUIDE/'Issues.json').read_text())
+        catalog=json.loads((GUIDE/'English.json').read_text())
+        seen={}
+        for category,keys in topics.items():
+            self.assertTrue(keys)
+            for key in keys:
+                for message in (key,catalog[key]):
+                    self.assertEqual(seen.setdefault(message,category),category,message)
+        for locale in ['steps.json','steps.en.json']:
+            sections=json.loads((GUIDE/locale).read_text())
+            ids=[t['open'] for page in sections for t in page['help']]
+            self.assertEqual(len(ids),len(set(ids)))
+            self.assertEqual(set(topics),set(ids))
+        self.assertEqual(seen['设备未获授权，请重新扫码'],'pair')
+        self.assertEqual(seen['已关闭登录会话。'],'login')
+        self.assertEqual(seen['在 Mac 主机点「将 Mac 声音输入切换到手机」。'],'sound')
+        self.assertEqual(seen['Mac 暂时忙碌，请稍后重试。'],'port')
+        for path in ('mac/App/HostModel.swift','mac/App/Integrations.swift'):
+            for source in re.findall(r'\(false,\s*"([^"]+)"', (ROOT/path).read_text()):
+                if HAN.search(source):
+                    self.assertIn(source,seen)
+
+        self.assertEqual(seen['未收到可解码画面，请检查 Mac 录屏权限'],'screen')
+
     def test_permission_strings_and_installer(self):
         for platform in ['mac/App','ios/DiveRelay']:
             def strings(lang):

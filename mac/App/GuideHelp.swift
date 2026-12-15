@@ -1,17 +1,43 @@
 import SwiftUI
 
 /// Only fixed native destinations can be opened from the offline help catalog.
-struct GuideTopic:Decodable {
+struct GuideTopic:Decodable,Identifiable {
+    var id:String {open}
+    var image:String?
+    var imageName:String {
+        switch open {
+        case "direct","firewall":return open
+        case "tailscale","dns":return "tailscale"
+        default:return image ?? "host"
+        }
+    }
     let title,body,open:String
-    private struct Section:Decodable {let help:[GuideTopic]}
+    private struct Section:Decodable {let help:[GuideTopic];let image:String}
     private static func load(_ name:String)->[GuideTopic] {
         guard let file=Bundle.main.url(forResource:name,withExtension:"json",subdirectory:"guide"),
               let data=try? Data(contentsOf:file),
               let sections=try? JSONDecoder().decode([Section].self,from:data) else {return []}
-        return sections.flatMap(\.help)
+        return sections.flatMap { section in
+            section.help.map { entry in
+                var value=entry
+                value.image=section.image
+                return value
+            }
+        }
     }
     private static let english=load("steps.en"),chinese=load("steps")
     static var all:[GuideTopic] {AppLanguage.english ? english:chinese}
+    static func issue(_ message:String,action:String="") -> GuideTopic? {
+        let key:String
+        switch action {
+        case "install","connect","approval","account":key="tailscale"
+        case "address":key="direct"
+        case "dns","serve":key="dns"
+        case "port","firewall","sharing","sound","access","local","screen":key=action
+        default:key=GuideRoute.topic(message) ?? "offline"
+        }
+        return all.first {$0.open==key}
+    }
 }
 
 struct GuideHelp:View {
@@ -56,9 +82,65 @@ struct FirewallTip:View {
         VStack(alignment:.leading,spacing:6) {
             Label(tr("RelayHost.app 是手机连接组件。防火墙询问是否接收传入连接时，请点「允许」。"),systemImage:"network")
                 .fixedSize(horizontal:false,vertical:true)
-            Button(tr("误点了拒绝？打开网络设置 → 防火墙 → 选项")){model.openFirewallSettings()}
+            Button(tr("管理访问权限 · 网络 → 防火墙 → 选项")){model.openFirewallSettings()}
                 .buttonStyle(.plain).foregroundStyle(Color(red:0.51,green:0.95,blue:0.78))
                 .fixedSize(horizontal:false,vertical:true)
         }.font(.callout)
+    }
+}
+
+struct GuideIssue:View {
+    @ObservedObject var model:HostModel
+    let message:String
+    var action=""
+    var body:some View {
+        Button {
+            model.guideArticle=GuideTopic.issue(message,action:action)
+        } label:{
+            VStack(alignment:.leading,spacing:6) {
+                Text(tr(message)).multilineTextAlignment(.leading).fixedSize(horizontal:false,vertical:true)
+                Label(tr("查看图文教程"),systemImage:"book")
+                    .font(.callout.weight(.semibold)).foregroundStyle(Color(red:0.51,green:0.95,blue:0.78))
+            }.contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+struct GuideFeedback:View {
+    @ObservedObject var model:HostModel
+    var body:some View {
+        if model.actionFailed || GuideRoute.topic(model.note) != nil {
+            GuideIssue(model:model,message:model.note)
+        } else {
+            Text(tr(model.note)).fixedSize(horizontal:false,vertical:true)
+        }
+    }
+}
+
+struct GuideArticle:View {
+    @ObservedObject var model:HostModel
+    let topic:GuideTopic
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(alignment:.leading,spacing:16) {
+            HStack {
+                Label(tr("图文教程"),systemImage:"book").foregroundStyle(.secondary)
+                Spacer()
+                Button(tr("关闭")){dismiss()}.keyboardShortcut(.cancelAction)
+            }
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    Text(topic.title).font(.title2.bold())
+                    Text(topic.body).font(.system(size:14)).lineSpacing(4).fixedSize(horizontal:false,vertical:true)
+                    GuideHelp(model:model,keys:[]).destination(topic.open)
+                    if let file=Bundle.main.url(forResource:topic.imageName,withExtension:"png",
+                        subdirectory:AppLanguage.english ? "guide/en":"guide"),
+                       let picture=NSImage(contentsOf:file) {
+                        Image(nsImage:picture).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius:14)).accessibilityLabel(topic.title)
+                    }
+                }.frame(maxWidth:.infinity,alignment:.leading)
+            }
+        }.padding(20).frame(width:460,height:545).preferredColorScheme(.dark)
     }
 }

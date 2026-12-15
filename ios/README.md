@@ -2,14 +2,14 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Project home](../README.md) · [Mac host guide](../mac/README.md)
 
-The [v0.4.4 release](../RELEASE_NOTES.en.md) includes the Mac host and Android app. This guide covers building and testing the iPhone client from source on iOS 17 or later.
+The [v0.4.5 release](../RELEASE_NOTES.en.md) includes the Mac host and Android app. This guide covers building and testing the iPhone client from source on iOS 17 or later.
 
 ## Run on your iPhone
 
 1. Install [Xcode](https://developer.apple.com/xcode/) and open the project from a complete checkout.
 
    ```sh
-   git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
+   git clone --branch v0.4.5 https://github.com/kisara115522/Skydive-Mobile.git
    cd Skydive-Mobile
    open ios/DiveRelay.xcodeproj
    ```
@@ -46,7 +46,7 @@ The pairing and microphone steps in **Setup Guide** also open the app’s settin
 - **Start Listening** sends Option + Space. **End Listening** sends Shift + Command + Period. Check your global shortcuts and confirm the listening state in Skydive. Hold the bottom button to transmit audio. Release to mute the phone.
 - **Virtual mouse.** Grant Accessibility on the Mac and enable **Allow mouse control from paired phones**. Tap **Control** and slide one finger to move the pointer. Tap anywhere to click at the pointer, or hold and slide to drag. Lift to release. Use two fingers to pan or zoom. Tap **Exit Control** to return to viewing.
 
-- **Voice modes.** With Phone Mic selected, use the waveform button to switch modes. Hold the bottom button to speak and release to mute, or choose live voice and tap the mic to start. Tap again to mute. Switching modes, losing the connection or leaving the app stops audio. Each connection starts muted.
+- **Voice modes.** Choose **Phone Mic** on your Mac. On Android, tap the waveform to switch between Push to Talk and Live Mic. Hold to speak and release to mute, or tap **Start mic** for continuous audio. Tap the red button to mute. The microphone stays below the desktop. Each connection starts muted.
 
 **Direct IP** works with Tailscale or Headscale without MagicDNS or Serve. Use the same personal account on both devices. Leave the address blank for automatic detection or enter the Mac’s Tailscale IPv4 from its menu bar. Choose **Start Host → Add Phone** and scan the new code to pin the certificate. The phone must be able to reach the Mac on TCP 8443 within the private network. Unlock the Mac locally before connecting.
 

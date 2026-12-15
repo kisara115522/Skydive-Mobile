@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-[v0.4.4](../RELEASE_NOTES.zh-CN.md) 提供 Mac 和 Android 安装包。以下内容面向 iPhone 源码开发与设备测试。
+[v0.4.5](../RELEASE_NOTES.zh-CN.md) 提供 Mac 和 Android 安装包。以下内容面向 iPhone 源码开发与设备测试。
 
 在运行 iOS 17 或更高版本的 iPhone 上看 Mac 桌面，按住说话，把声音送给 Mac 上的 Skydive。
 
@@ -15,7 +15,7 @@
 1. Mac 安装 [Xcode](https://developer.apple.com/xcode/)。在终端克隆应用源码分支，打开 iPhone 工程。
 
    ```sh
-   git clone --branch v0.4.4 https://github.com/kisara115522/Skydive-Mobile.git
+   git clone --branch v0.4.5 https://github.com/kisara115522/Skydive-Mobile.git
    cd Skydive-Mobile
    open ios/DiveRelay.xcodeproj
    ```
@@ -62,9 +62,9 @@
 - **试麦克风** · 首次先点「启用麦克风」授权，竖屏按住「按住测音」，观察音量条。按[语音图解](../GETTING_STARTED.md#让-skydive-听见你)切换 Mac 输入后，再点「连接 Mac」。
 - **开始对话** · 手机轻点画面，选「Skydive → 开始监听」。看见 Mac 开启监听后按住说话。松手停止送音，再点「Skydive → 结束监听」结束对话。
 - **使用快捷键** · 开始监听发送 Option + 空格，结束监听发送 Shift + Command + 句号。先核对 Mac 上的快捷键绑定和监听状态。
-- **虚拟鼠标。** 在 Mac 开启辅助功能和「允许已配对手机操控鼠标」。手机点「操控」，单指滑动移动指针，轻点在指针处单击，长按后滑动拖拽，松手放下。双指平移或缩放。点「退出操控」回到观看模式。
+- **虚拟鼠标。** 在 Mac 开启辅助功能和「允许已配对手机操控鼠标」。在手机上选择「操控」，单指滑动移动指针，轻触在指针处单击，长按并滑动即可拖拽。双指平移或缩放。选择「退出操控」返回观看模式。
 
-- **语音模式。** 主机选择「手机麦克风」后，点手机上的波形按钮切换模式。按键语音按住说话、松开静音。实时语音点底部按钮开麦，再点一次关闭。切换语音模式、连接中断或切到后台都会停止送音。重新连接后需要手动开麦。
+- **语音模式。** 在 Mac 上选择「手机麦克风」，通过手机上的波形按钮切换语音模式。按键语音按住说话、松开静音。实时语音下，选择「开启麦克风」持续传输语音，轻触红色按钮即可静音。语音控件位于桌面画面下方。每次连接默认静音。
 
 ## 连接中断时
 

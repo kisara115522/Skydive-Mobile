@@ -1,6 +1,6 @@
 [
   {
-    "title": "Allow Screen Recording on your Mac",
+    "title": "Allow Screen Recording on Mac",
     "image": "step-0",
     "body": "Download the Mac PKG from GitHub Releases. Open the PKG and leave Skydive Mobile Mic selected for voice. If macOS asks you to verify the developer, check the source and checksum before choosing Open Anyway in Privacy & Security.\n\nOpen Skydive Mobile from Applications. Allow Screen Recording and reopen the app if prompted. The double chevron in the menu bar opens the host panel.",
     "actions": [
@@ -23,7 +23,7 @@
     "ios": "Install the iPhone app from your Xcode project. The public iOS package is coming soon."
   },
   {
-    "title": "Connect both devices",
+    "title": "Network and host settings",
     "image": "host",
     "examples": [
       "tailscale",
@@ -58,7 +58,7 @@
     ]
   },
   {
-    "title": "Display the pairing code",
+    "title": "Generate a pairing code",
     "image": "add",
     "body": "When the Mac shows Waiting for phone, select Add Phone. Leave the QR code visible and open Skydive Mobile on your phone.\n\nOne phone can view the desktop at a time. Disconnect the current phone before connecting another.",
     "actions": [],
@@ -76,7 +76,7 @@
     ]
   },
   {
-    "title": "Scan the code on your Mac",
+    "title": "Pair your phone",
     "image": "pair",
     "body": "Scan the code on your own Mac. The image below is an example. Verify the address before selecting Connect. Each code is valid once for five minutes.",
     "android": "Google Play services handles scanning. If unavailable, choose an image or enter the pairing link manually. When asked to paste, confirm the link came from your Mac.",
@@ -88,14 +88,14 @@
     ],
     "help": [
       {
-        "title": "Camera, photo picker and clipboard",
+        "title": "Invalid code or scan failed",
         "body": "The camera reads the code on your Mac. The photo picker needs just one complete QR image. For paste, use Copy Pairing Link on your Mac. The full link includes a one-time credential. Send it privately to your own phone. A code works once for five minutes. If it expires or your address, certificate or connection method changes, select Add Phone again.",
         "open": "pair"
       }
     ]
   },
   {
-    "title": "Test the mic and switch inputs",
+    "title": "Microphone test and input settings",
     "image": "mic",
     "body": "Hold Test Mic in portrait. Grant microphone access, then hold it again and check the level as you speak.\n\nOn the Mac, stop the host and select Phone Mic. Start the host and select Use Phone as Mac Input. Keep your normal speakers or headphones for output. On the phone, select Connect Mac.",
     "android": "In App Settings, choose Permissions → Microphone → Allow only while using the app.",
@@ -105,25 +105,25 @@
     ],
     "help": [
       {
-        "title": "Microphone · When does audio start?",
+        "title": "Microphone access and voice modes",
         "body": "Microphone access enables level testing and speech. Meter sends audio to the Mac for a level check. For conversations, set input to Skydive Mobile Mic and keep your speakers or headphones as output. Release to mute in push-to-talk mode. In live mode, tap to start and tap again to mute. A disconnect or backgrounding stops audio. Start it manually after reconnecting.",
         "open": "sound"
       },
       {
-        "title": "Mac input is missing",
+        "title": "Virtual microphone unavailable",
         "body": "Check that Skydive Mobile Mic was selected in the PKG. Run the installer again and select it under Customize if needed. Use Check Again in step 4 on the Mac. If it is still missing, end listening, stop the host and select Refresh Audio Service. Sound pauses briefly. Check for the new input under Sound.",
         "open": "driver"
       }
     ]
   },
   {
-    "title": "Talk to Skydive",
+    "title": "Skydive voice controls",
     "image": "step-4",
-    "body": "On your Mac, open Skydive in ChatGPT. Grant Accessibility to Skydive Mobile, allow Skydive shortcuts in Settings and choose Skydive Mobile Mic as input.\n\nOn your phone, select Skydive → Start Listening. In Push to Talk mode, hold the bottom button to talk and release it to mute. In Live Mic mode, tap the mic to start and tap again to mute. Switching modes leaves the mic off.\n\nUse End Listening to finish. Check the shortcuts on your Mac. Start sends Option + Space. End sends Shift + Command + Period.",
+    "body": "On your Mac, open Skydive in ChatGPT. Grant Accessibility to Skydive Mobile, allow Skydive shortcuts in Settings and choose Skydive Mobile Mic as input.\n\nOn your phone, select Skydive → Start Listening. In Push to Talk mode, hold the bottom button to talk and release it to mute. In Live Mic mode, tap the mic to start and tap again to mute. The microphone control sits below the desktop. Changing modes mutes the microphone.\n\nUse End Listening to finish. Check the shortcuts on your Mac. Start sends Option + Space. End sends Shift + Command + Period.",
     "actions": [],
     "help": [
       {
-        "title": "Accessibility · Shortcuts and mouse",
+        "title": "Voice shortcuts and mouse permissions",
         "body": "Allows Skydive Mobile to send shortcuts and mouse events to the Mac. Skip this for viewing only. Enable Skydive Mobile in System Settings → Privacy & Security → Accessibility. Select Check Again and enable only the shortcuts or mouse controls you want in host Settings. If nothing happens, unlock the Mac, update both apps and verify the shared display.",
         "open": "access"
       },
@@ -135,21 +135,26 @@
     ]
   },
   {
-    "title": "Virtual mouse and zoom",
+    "title": "Virtual mouse and display",
     "image": "access",
     "body": "In Settings on the Mac, allow mouse control from paired phones and grant Accessibility. On your phone, tap Control and slide one finger to move the pointer. Tap anywhere to click at the pointer. Hold, then slide to drag. Lift to release.\n\nUse two fingers to pan or zoom. Select Fit to reset and Exit Control to return to viewing. In landscape the toolbar hides automatically and the microphone stays at the bottom center.",
     "actions": [],
     "help": [
       {
-        "title": "Dragging or reading fine text",
-        "body": "Update both apps. Enable Accessibility and mouse control on the Mac. Mute the mic, tap Control, slide to position the pointer, then press and hold before dragging. Exit Control to double-tap for zoom. For fine text, stop the host and set Video width to 2560 or 3024. Restart it. If decoding fails, try 1280.",
+        "title": "Virtual mouse not responding",
+        "body": "Update both apps and enable Accessibility and mouse control on the Mac. Mute the microphone, select Control, then slide to position the pointer. Press and hold before dragging. Exit Control to double-tap for zoom.",
         "open": "mouse"
+      },
+      {
+        "open": "video",
+        "title": "Display unavailable or video decoding failed",
+        "body": "Confirm the selected display is connected and awake. Stop the Mac host, select the display again and set Settings → Video width to 1280. Start the host and select Reconnect on your phone. Increase the width once playback is stable."
       }
     ],
-    "android": "To allow screenshots and recording, open Screen capture at the bottom of Home. Choose the paired home screen, desktop or sign-in window and select Save. Casting can also show those pages."
+    "android": "Open Screen capture at the bottom of the Android home screen. Allow screenshots and recording separately for the paired home screen, desktop and Mac sign-in window. Select Save. Casting may also display these pages."
   },
   {
-    "title": "Resume after a connection loss",
+    "title": "Restore the connection",
     "image": "offline",
     "body": "The last frame stays visible when the connection drops. Audio and desktop control stop. Select Reconnect to resume or Return Home to leave.\n\nIf the connection is unstable, end listening and stop the host. Set video width to 1280 in Settings, start the host and reconnect.",
     "actions": [
@@ -178,7 +183,7 @@
       },
       {
         "title": "Mac locks again or asks for another sign-in method",
-        "body": "Choose the user running Skydive and the current desktop. Keep the app in front while viewing. Leaving it or disconnecting ends the built-in sign-in session and can lock the Mac again. If another authentication method is required, use a trusted external viewer and return to Check & Reconnect. Disconnect that viewer separately when finished.",
+        "body": "Check your Mac account’s Screen Sharing access, choose the current desktop and keep the app in the foreground. For viewer loading errors, update Android System WebView or iOS. If the Mac requires another sign-in method, use a trusted external viewer, then select Check & Reconnect. Disconnecting or leaving the app may lock the Mac again.",
         "open": "login"
       }
     ]

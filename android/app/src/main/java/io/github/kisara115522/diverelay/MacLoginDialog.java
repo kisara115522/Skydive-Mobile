@@ -134,6 +134,8 @@ final class MacLoginDialog {
                 hideWarning();
                 switchHD.setEnabled(false);
                 status.setText(tr("正在检查 Mac 桌面…"));
+                status.setOnClickListener(null);
+                status.setClickable(false);
                 events.checkDesktop();break;
             case "closed":end(tr("屏幕共享已结束"));break;
             case "viewerTimeout":end(tr("登录页加载超时，请点「检查并重连」后重试。"));break;
@@ -181,10 +183,9 @@ final class MacLoginDialog {
     void showAgain(String message){
         if(!checking())return;
         checking=false;
-        status.setText(tr("解锁后自动切回高清"));
+        app.explain(status,message,"sharing");
         switchHD.setEnabled(true);
         canvas.deliver("show");
-        app.toast(message);
     }
 
     private void end(String text){
