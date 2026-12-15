@@ -210,7 +210,8 @@ final class HostModel: ObservableObject {
         Task {
             try? await Task.sleep(nanoseconds:15_000_000_000)
             guard id==startingID && phase == .starting else{return}
-            self.error="主机启动超时。请检查 Tailscale 和 HTTPS 设置。"
+            self.error=network=="tailnet" ? "主机启动超时。请检查 Tailscale 和 HTTPS 设置。" :
+                "主机启动超时。请检查本地网络权限和 8443 端口。"
             stop()
         }
     }

@@ -115,6 +115,8 @@ struct SetupGuide: View {
             } else if model.locked { Text("解锁这台 Mac 后继续。") }
             else if model.active.isEmpty {
                 Button("添加手机 · 显示配对码") { model.send("pair") }.buttonStyle(ActionStyle())
+            } else if !model.streaming {
+                Text("手机正在连接，等待第一帧画面…").foregroundStyle(.secondary)
             }
             status(model.streaming ? "正在共享画面" : "等待手机连接", model.streaming)
             Text("用手机打开 Skydive Mobile，扫 Mac 上的二维码。也可以点「从相册识别」选一张配对码截图。每个码可用一次，5 分钟内有效。")
@@ -124,7 +126,7 @@ struct SetupGuide: View {
 
     private var microphone: some View {
         Group {
-            Text("先在手机按住「按住测音」，允许麦克风后再按一次，说一句话。看到电平变化，就可以把声音送进 Skydive。")
+            Text("竖起手机。iPhone 点「启用麦克风」，Android 点「按住测音」。授权后再按住说句话，看到音量变化就可以切换输入。")
             status(model.hasMic ? "已安装 Skydive Mobile Mic" : "用完整安装包装入 Skydive Mobile Mic，重启 Mac",model.hasMic)
             status("主机使用「手机麦克风」",model.online && model.mode=="mobile")
             if model.started && model.mode != "mobile" {
@@ -152,6 +154,7 @@ struct SetupGuide: View {
             status(model.access ? "辅助功能已允许" : "在「辅助功能」打开 Skydive Mobile",model.access)
             HStack {
                 Button("打开辅助功能") { model.privacy("Accessibility") }.buttonStyle(ActionStyle())
+                Button("重新检查") { model.refresh() }.buttonStyle(ActionStyle())
                 Button("打开 Skydive") { model.perform("open") }.buttonStyle(ActionStyle())
             }
             Toggle("允许已配对手机唤起 Skydive 和操作监听按钮",isOn:$model.allowActions)
